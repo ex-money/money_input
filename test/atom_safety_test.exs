@@ -27,33 +27,50 @@ defmodule Money.Input.AtomSafetyTest do
   test "no String.to_atom (or equivalent) on untrusted input in lib/" do
     files = Path.wildcard("#{@lib_root}/**/*.ex")
 
-    compiled = for {src, label} <- @forbidden, do: {Regex.compile!(src, "u"), label}
+    compiled =
+      for {source, label} <- @forbidden do
+        {Regex.compile!(source, "u"), label}
+      end
 
     violations =
       for file <- files,
           {pattern, label} <- compiled,
-          rel = Path.relative_to(file, @lib_root),
-          rel not in @allowlist,
-          {line, line_idx} <- file |> File.read!() |> String.split("\n") |> Enum.with_index(),
+          relative_path = Path.relative_to(file, @lib_root),
+          relative_path not in @allowlist,
+          {line, line_index} <- numbered_lines(file),
           not String.starts_with?(String.trim_leading(line), "#"),
-          Regex.match?(pattern, line),
-          do: {rel, line_idx + 1, label, String.trim(line)}
+          Regex.match?(pattern, line) do
+        {relative_path, line_index + 1, label, String.trim(line)}
+      end
 
-    if violations != [] do
-      lines =
-        Enum.map_join(violations, "\n\n", fn {file, lnum, label, src} ->
-          "  #{file}:#{lnum}  (#{label})\n    #{src}"
-        end)
+    assert_no_violations(violations)
+  end
 
-      flunk("""
-      Forbidden atom-creation call found in lib/. Use
-      `String.to_existing_atom/1` and rescue `ArgumentError`
-      with a graceful fallback.
+  defp numbered_lines(file) do
+    file
+    |> File.read!()
+    |> String.split("\n")
+    |> Enum.with_index()
+  end
 
-      Violations:
+  defp assert_no_violations([]) do
+    :ok
+  end
 
-      #{lines}
-      """)
-    end
+  defp assert_no_violations([_ | _] = violations) do
+    lines =
+      Enum.map_join(violations, "\n\n", fn {file, line_number, label, source} ->
+        "  #{file}:#{line_number}  (#{label})\n    #{source}"
+      end)
+
+    flunk("""
+    Forbidden atom-creation call found in lib/. Use
+    `String.to_existing_atom/1` and rescue `ArgumentError`
+    with a graceful fallback.
+
+    Violations:
+
+    #{lines}
+    """)
   end
 end

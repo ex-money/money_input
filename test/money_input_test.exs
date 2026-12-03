@@ -136,6 +136,13 @@ defmodule Money.InputTest do
       assert {:error, %Money.Input.ValidationError{errors: [{:currency, _}]}} =
                Money.Input.Validator.validate_money(Money.new(:USD, 1), currency: :EUR)
     end
+
+    test "a bound Money.new/2 cannot build is no bound" do
+      for bound <- ["garbage", %{}, 0.5, [], :""] do
+        assert :ok =
+                 Money.Input.Validator.validate_money(Money.new(:USD, 1), min: bound, max: bound)
+      end
+    end
   end
 
   describe "Currency.currency_for_locale/2" do
@@ -161,13 +168,13 @@ defmodule Money.InputTest do
       assert data.iso_digits == 0
     end
 
-    test "uses the cldr_locale_id from the validated LanguageTag" do
+    test "uses the matched_locale_id from the validated LanguageTag" do
       assert {:ok, data} =
                Money.Input.Currency.currency_for_locale("en-AU", currency: :AUD)
 
       # Canonical CLDR id (atom), not the raw input.
       assert is_atom(data.locale)
-      assert data.language_tag.cldr_locale_id == data.locale
+      assert data.language_tag.matched_locale_id == data.locale
     end
 
     test "non-Latin number system: ar uses arab digits" do
@@ -192,10 +199,10 @@ defmodule Money.InputTest do
 
     test "no currency → currency-specific fields are nil" do
       assert {:ok, data} = Money.Input.Currency.currency_for_locale(:en)
-      assert data.currency == nil
-      assert data.symbol == nil
-      assert data.symbol_position == nil
-      assert data.iso_digits == nil
+      assert is_nil(data.currency)
+      assert is_nil(data.symbol)
+      assert is_nil(data.symbol_position)
+      assert is_nil(data.iso_digits)
       # number system + separators are still populated
       assert data.decimal == "."
       assert data.number_system == :latn
@@ -211,6 +218,26 @@ defmodule Money.InputTest do
         refute match?({:ok, _}, Localize.Currency.currency_for_code(code, locale: locale))
         assert {:ok, data} = Money.Input.Currency.currency_for_locale(locale, currency: code)
         assert {data.symbol, data.iso_digits} == {symbol, digits}, "#{locale} #{code}"
+      end
+    end
+
+    test "the separators are the ones a currency amount is written with" do
+      for {locale, currency, decimal, group} <- [
+            {"de-AT", :EUR, ",", "."},
+            {"fr-CH", :CHF, ".", "'"},
+            {"de", :EUR, ",", "."},
+            {"fr", :EUR, ",", "\u202F"}
+          ] do
+        assert {:ok, data} = Money.Input.Currency.currency_for_locale(locale, currency: currency)
+        assert {data.decimal, data.group} == {decimal, group}, locale
+
+        text =
+          Money.to_string!(Money.new(currency, "1234567.89"),
+            locale: locale,
+            currency_symbol: :none
+          )
+
+        assert text == "1#{group}234#{group}567#{decimal}89", locale
       end
     end
 

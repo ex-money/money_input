@@ -12,8 +12,64 @@ defmodule Money.Input.AdversarialRenderTest do
 
   @bad_atoms [nil, :"", :unknown, :__bad__]
   @bad_strings [nil, "", "garbage", "🙂", String.duplicate("a", 1000)]
-  @bad_currencies [nil, :"", :ZZZ, :__bad__, "", "ZZZ", "garbage", 42]
+  @bad_currencies [nil, :"", :ZZZ, :__bad__, "", "ZZZ", "garbage", 42, %{}, {:USD}]
   @bad_amounts [nil, "", "garbage", :"", %{}, [], "1.2.3.4", "$"]
+
+  @wrong_type_values [
+    nil,
+    true,
+    42,
+    -1,
+    1.5,
+    :bogus,
+    "garbage",
+    "",
+    %{},
+    {:x},
+    [%{}],
+    [1, :a],
+    ~D[2026-01-01]
+  ]
+
+  @money_input_attributes [
+    :form,
+    :field,
+    :value,
+    :locale,
+    :default_currency,
+    :currency_field,
+    :min,
+    :max,
+    :align,
+    :placeholder,
+    :symbol_position,
+    :symbol_kind,
+    :js,
+    :class,
+    :input_class,
+    :symbol_class,
+    :currency_picker,
+    :allowed_currencies,
+    :preferred_currencies
+  ]
+
+  @currency_picker_attributes [
+    :form,
+    :field,
+    :name,
+    :input_id,
+    :current,
+    :allowed,
+    :preferred,
+    :recents_limit,
+    :locale,
+    :variant,
+    :id,
+    :class,
+    :button_class,
+    :overlay_class,
+    :row_class
+  ]
 
   describe "money_input/1" do
     test "renders for every adversarial :locale" do
@@ -70,8 +126,35 @@ defmodule Money.Input.AdversarialRenderTest do
       end
     end
 
+    test "renders for every adversarial :value" do
+      for value <- [~D[2026-01-01], {:USD, 1}, [1, 2], :USD, %{amount: %{}, currency: []}] do
+        assert_no_raise(fn -> render(:money_input, value: value) end,
+          context: "value=#{inspect(value)}"
+        )
+      end
+    end
+
+    test "renders for every adversarial :align" do
+      for align <- [nil, :bogus, "left", 42] do
+        assert_no_raise(fn -> render(:money_input, align: align) end,
+          context: "align=#{inspect(align)}"
+        )
+      end
+    end
+
+    test "renders for every adversarial :allowed_currencies with the picker on" do
+      for allowed <- [nil, :USD, 42, [%{}], [nil, 42, "USD"]] do
+        assert_no_raise(
+          fn -> render(:money_input, currency_picker: true, allowed_currencies: allowed) end,
+          context: "allowed_currencies=#{inspect(allowed)}"
+        )
+      end
+    end
+
     test "renders for every adversarial :min / :max" do
-      for bound <- [nil, "", "garbage", :"", %{}, [], 1, 1.5, Decimal.new(0)] do
+      bounds = [nil, "", "garbage", :"", :bogus, %{}, [], [%{}], {1}, 1, 1.5, Decimal.new(0)]
+
+      for bound <- bounds ++ [Money.new(:USD, 1)] do
         assert_no_raise(fn -> render(:money_input, min: bound) end,
           context: "min=#{inspect(bound)}"
         )
@@ -119,11 +202,132 @@ defmodule Money.Input.AdversarialRenderTest do
     end
 
     test "renders for every adversarial :preferred" do
-      for preferred <- [nil, [], [:""], [:ZZZ], [nil], ["garbage"], 42] do
+      for preferred <- [nil, [], [:""], [:ZZZ], [nil], ["garbage"], 42, [%{}], [{:USD}]] do
         assert_no_raise(fn -> render(:currency_picker, preferred: preferred) end,
           context: "preferred=#{inspect(preferred)}"
         )
       end
+    end
+
+    test "renders for every adversarial :allowed" do
+      for allowed <- [nil, [], :USD, 42, [%{}], [nil, 42, "USD"]] do
+        assert_no_raise(fn -> render(:currency_picker, allowed: allowed) end,
+          context: "allowed=#{inspect(allowed)}"
+        )
+      end
+    end
+  end
+
+  describe "every attribute" do
+    # Each attribute in turn takes each value of the wrong type, so a
+    # render-path crash on any attribute is caught, not only on the
+    # attributes a test was written for.
+    test "money_input/1 renders whatever any one attribute holds" do
+      assert_every_attribute_renders(:money_input, [], @money_input_attributes)
+    end
+
+    test "money_input/1 with the picker on renders whatever any one attribute holds" do
+      assert_every_attribute_renders(
+        :money_input,
+        [currency_picker: true],
+        @money_input_attributes
+      )
+    end
+
+    test "currency_picker/1 renders whatever any one attribute holds" do
+      assert_every_attribute_renders(:currency_picker, [], @currency_picker_attributes)
+    end
+
+    test "currency_picker/1 named by its form renders whatever :form or :field holds" do
+      form = Phoenix.HTML.FormData.to_form(%{"currency" => "USD"}, as: :event)
+
+      assert_every_attribute_renders(
+        :currency_picker,
+        [name: nil, form: form, field: :currency],
+        [:form, :field]
+      )
+    end
+  end
+
+  describe "attributes of the wrong type" do
+    test "a class that is not a string or a list of strings is dropped" do
+      html = render(:money_input, class: %{bad: true}, input_class: {:x}, symbol_class: [%{}])
+
+      assert html =~ ~r/class="money-input-wrapper money-input-money ?"/
+      assert html =~ ~r/class="money-input-field text-right ?"/
+      assert html =~ ~r/class="money-input-symbol ?"/
+
+      picker_html = render(:currency_picker, class: %{}, button_class: 42, row_class: {:x})
+
+      assert picker_html =~ ~r/class="currency-picker ?"/
+      assert picker_html =~ ~r/class="currency-picker-trigger ?"/
+    end
+
+    test "a list of class strings is kept and its other entries are dropped" do
+      html = render(:money_input, class: ["one", %{}, "two"])
+
+      assert html =~ ~s(class="money-input-wrapper money-input-money one two")
+    end
+
+    test "a :variant outside its values is :auto" do
+      for variant <- [%{}, {:x}, [1], "sheet", :bogus, nil] do
+        assert render(:currency_picker, variant: variant) =~ ~s(data-variant="auto"),
+               "variant=#{inspect(variant)}"
+      end
+    end
+
+    test "a :recents_limit that is not a non-negative integer is 5" do
+      for limit <- [%{}, {:x}, [1], "3", -1, 1.5, nil] do
+        assert render(:currency_picker, recents_limit: limit) =~ ~s(data-recents-limit="5"),
+               "recents_limit=#{inspect(limit)}"
+      end
+
+      assert render(:currency_picker, recents_limit: 0) =~ ~s(data-recents-limit="0")
+    end
+
+    test "a :symbol_position outside its values is :auto" do
+      html = render(:money_input, symbol_position: %{})
+
+      assert html =~ ~s(data-symbol-position="prefix")
+    end
+
+    test "an id, name or placeholder that is not a string is dropped" do
+      html = render(:money_input, placeholder: %{})
+
+      refute html =~ "placeholder="
+
+      assert render(:currency_picker, []) =~ ~s(type="hidden")
+
+      picker_html = render(:currency_picker, id: 42, input_id: %{}, name: {:x})
+
+      assert picker_html =~ ~s(id="currency-picker-)
+      refute picker_html =~ ~s(type="hidden")
+    end
+
+    test "money_input/1 without a form names its inputs from :field" do
+      for form <- [nil, %{}, "form", 42] do
+        html = render(:money_input, form: form, field: :price)
+
+        assert html =~ ~s(name="price[amount]"), "form=#{inspect(form)}"
+        assert html =~ ~s(id="price_amount"), "form=#{inspect(form)}"
+      end
+    end
+
+    test "money_input/1 without a form or a field names its inputs \"money\"" do
+      html = render(:money_input, form: nil, field: %{})
+
+      assert html =~ ~s(name="money[amount]")
+    end
+
+    test "currency_picker/1 with a form that is not a form has no hidden input" do
+      form = Phoenix.HTML.FormData.to_form(%{"currency" => "USD"}, as: :event)
+
+      assert render(:currency_picker, name: nil, form: form, field: :currency) =~
+               ~s(name="event[currency]")
+
+      picker_html = render(:currency_picker, name: nil, form: %{}, field: :currency)
+
+      refute picker_html =~ ~s(type="hidden")
     end
   end
 
@@ -137,10 +341,10 @@ defmodule Money.Input.AdversarialRenderTest do
         try do
           _ = Cast.cast(value, locale: locale, currency: currency)
         rescue
-          e ->
+          exception ->
             flunk("""
             Cast.cast raised for value=#{inspect(value)} locale=#{inspect(locale)} currency=#{inspect(currency)}:
-              #{Exception.format(:error, e, [])}
+              #{Exception.format(:error, exception, [])}
             """)
         end
       end
@@ -149,16 +353,17 @@ defmodule Money.Input.AdversarialRenderTest do
 
   describe "Validator.validate_money/2" do
     test "never raises on adversarial input" do
-      bogus = [nil, "garbage", :"", %{}, [], 42, Decimal.new("1.5")]
+      bogus = [nil, "garbage", :"", %{}, [], 42, Decimal.new("1.5"), Money.new(:USD, 1)]
+      bounds = [nil, "garbage", :"", %{}, [], 0.5, Money.new(:EUR, 1)]
 
-      for value <- bogus do
+      for value <- bogus, bound <- bounds do
         try do
-          _ = Validator.validate_money(value)
+          _ = Validator.validate_money(value, min: bound, max: bound)
         rescue
-          e ->
+          exception ->
             flunk("""
-            Validator.validate_money raised for value=#{inspect(value)}:
-              #{Exception.format(:error, e, [])}
+            Validator.validate_money raised for value=#{inspect(value)} bound=#{inspect(bound)}:
+              #{Exception.format(:error, exception, [])}
             """)
         end
       end
@@ -237,27 +442,60 @@ defmodule Money.Input.AdversarialRenderTest do
         :currency_picker -> Components.currency_picker(assigns)
       end
 
-    _ = rendered |> Phoenix.HTML.Safe.to_iodata() |> IO.iodata_to_binary()
-    :ok
+    rendered
+    |> Phoenix.HTML.Safe.to_iodata()
+    |> IO.iodata_to_binary()
   end
 
-  defp assert_no_raise(fun, context: ctx) do
+  defp assert_every_attribute_renders(component, base, attributes) do
+    failures =
+      for attribute <- attributes,
+          value <- @wrong_type_values,
+          failure = render_failure(component, base ++ [{attribute, value}]),
+          not is_nil(failure) do
+        "#{attribute}=#{inspect(value)}: #{failure}"
+      end
+
+    if match?([_ | _], failures) do
+      flunk(Enum.join(failures, "\n"))
+    end
+  end
+
+  defp render_failure(component, overrides) do
+    render(component, overrides)
+    nil
+  rescue
+    exception -> Exception.format_banner(:error, exception, [])
+  end
+
+  defp assert_no_raise(fun, context: context) do
     fun.()
   rescue
-    e ->
+    exception ->
       flunk("""
-      Component raised an exception under #{ctx}:
+      Component raised an exception under #{context}:
 
-        #{Exception.format(:error, e, [])}
+        #{Exception.format(:error, exception, [])}
       """)
   end
 
-  defp to_string_safe(nil), do: ""
-  defp to_string_safe(:""), do: ""
+  defp to_string_safe(nil) do
+    ""
+  end
+
+  defp to_string_safe(:"") do
+    ""
+  end
+
+  defp to_string_safe(value) when is_binary(value) or is_atom(value) or is_number(value) do
+    to_string(value)
+  end
+
+  defp to_string_safe([]) do
+    ""
+  end
 
   defp to_string_safe(value) do
-    to_string(value)
-  rescue
-    _ -> inspect(value)
+    inspect(value)
   end
 end

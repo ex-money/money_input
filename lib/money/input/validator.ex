@@ -83,7 +83,15 @@ defmodule Money.Input.Validator do
       |> check_money_range(value, options)
       |> Enum.reverse()
 
-    if errors == [], do: :ok, else: {:error, ValidationError.exception(errors: errors)}
+    validation_result(errors)
+  end
+
+  defp validation_result([]) do
+    :ok
+  end
+
+  defp validation_result([_ | _] = errors) do
+    {:error, ValidationError.exception(errors: errors)}
   end
 
   defp check_required(errors, nil, options) do
@@ -94,7 +102,9 @@ defmodule Money.Input.Validator do
     end
   end
 
-  defp check_required(errors, _value, _options), do: errors
+  defp check_required(errors, _value, _options) do
+    errors
+  end
 
   defp check_currency(errors, %Money{currency: code}, options) do
     case Keyword.get(options, :currency) do
@@ -104,7 +114,9 @@ defmodule Money.Input.Validator do
     end
   end
 
-  defp check_currency(errors, _value, _options), do: errors
+  defp check_currency(errors, _value, _options) do
+    errors
+  end
 
   defp check_money_precision(errors, %Money{currency: code, amount: amount}) do
     iso_digits =
@@ -120,9 +132,13 @@ defmodule Money.Input.Validator do
     end
   end
 
-  defp check_money_precision(errors, _value), do: errors
+  defp check_money_precision(errors, _value) do
+    errors
+  end
 
-  defp check_money_range(errors, nil, _options), do: errors
+  defp check_money_range(errors, nil, _options) do
+    errors
+  end
 
   defp check_money_range(errors, %Money{} = value, options) do
     errors
@@ -134,9 +150,13 @@ defmodule Money.Input.Validator do
   # check. The `check_currency` / `check_money_precision`
   # clauses surface the type mismatch as a validation error;
   # we don't want range-check to raise on top of that.
-  defp check_money_range(errors, _value, _options), do: errors
+  defp check_money_range(errors, _value, _options) do
+    errors
+  end
 
-  defp maybe_check_min(errors, _value, nil), do: errors
+  defp maybe_check_min(errors, _value, nil) do
+    errors
+  end
 
   defp maybe_check_min(errors, value, min) do
     case Money.cmp(value, min) do
@@ -145,7 +165,9 @@ defmodule Money.Input.Validator do
     end
   end
 
-  defp maybe_check_max(errors, _value, nil), do: errors
+  defp maybe_check_max(errors, _value, nil) do
+    errors
+  end
 
   defp maybe_check_max(errors, value, max) do
     case Money.cmp(value, max) do
@@ -154,14 +176,32 @@ defmodule Money.Input.Validator do
     end
   end
 
-  defp normalize_money_bound(nil, _value), do: nil
-  defp normalize_money_bound(%Money{} = bound, _value), do: bound
-
-  defp normalize_money_bound(bound, %Money{currency: currency}) do
-    Money.new(currency, bound)
+  defp normalize_money_bound(nil, _value) do
+    nil
   end
 
-  defp decimal_places(%Decimal{exp: exp}) when exp < 0, do: -exp
-  defp decimal_places(%Decimal{}), do: 0
-  defp decimal_places(value) when is_integer(value), do: 0
+  defp normalize_money_bound(%Money{} = bound, _value) do
+    bound
+  end
+
+  # A bound `Money.new/2` cannot build (`"garbage"`, a float, a
+  # map) is no bound at all rather than a crash in `Money.cmp/2`.
+  defp normalize_money_bound(bound, %Money{currency: currency}) do
+    case Money.new(currency, bound) do
+      %Money{} = money -> money
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp decimal_places(%Decimal{exp: exp}) when exp < 0 do
+    -exp
+  end
+
+  defp decimal_places(%Decimal{}) do
+    0
+  end
+
+  defp decimal_places(_amount) do
+    0
+  end
 end

@@ -73,6 +73,50 @@ defmodule Money.Input.ComponentsTest do
       assert html =~ "BHD</span>"
     end
 
+    test "renders the separators a currency amount is written with" do
+      for {locale, currency, formatted, decimal, group} <- [
+            {"de-AT", :EUR, "1.234.567,89", ",", "."},
+            {"fr-CH", :CHF, "1'234'567.89", ".", "'"}
+          ] do
+        html =
+          render_component(&Components.money_input/1, %{
+            form: money_form(Money.new(currency, "1234567.89")),
+            field: :price,
+            locale: locale
+          })
+
+        decoded = String.replace(html, "&#39;", "'")
+        assert decoded =~ ~s(data-decimal="#{decimal}"), locale
+        assert decoded =~ ~s(data-group="#{group}"), locale
+        assert decoded =~ ~s(value="#{formatted}"), locale
+      end
+    end
+
+    test "omits phx-hook when :js is false" do
+      html =
+        render_component(
+          &Components.money_input/1,
+          money_assigns(:price, default_currency: :USD, js: false)
+        )
+
+      refute html =~ "phx-hook"
+    end
+
+    test "writes a Money or Decimal bound as its plain amount" do
+      html =
+        render_component(
+          &Components.money_input/1,
+          money_assigns(:price,
+            default_currency: :USD,
+            min: Money.new(:USD, "0.01"),
+            max: Decimal.new("9999")
+          )
+        )
+
+      assert html =~ ~s(data-min="0.01")
+      assert html =~ ~s(data-max="9999")
+    end
+
     test "renders suffix symbol for de" do
       html =
         render_component(
@@ -358,6 +402,7 @@ defmodule Money.Input.ComponentsTest do
 
       # The row with EUR data-code should be aria-selected
       assert html =~ ~r/data-code="EUR"[^>]*aria-selected="true"/
+      refute html =~ ~r/data-code="USD"[^>]*aria-selected/
     end
 
     test "includes flag glyphs" do

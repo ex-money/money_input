@@ -2,7 +2,7 @@ defmodule MoneyInput.MixProject do
   use Mix.Project
 
   # Also change the version in package.json
-  @version "0.3.3"
+  @version "0.3.4"
   @source_url "https://github.com/ex-money/money_input"
 
   def project do
@@ -47,7 +47,18 @@ defmodule MoneyInput.MixProject do
       maintainers: ["Kip Cole"],
       licenses: ["Apache-2.0"],
       links: links(),
-      files: ~w(lib priv guides mix.exs package.json README.md CHANGELOG.md LICENSE.md)
+      files: ~w(
+        lib
+        priv/gettext
+        priv/static/money_input.js
+        priv/static/money_input.css
+        guides
+        mix.exs
+        package.json
+        README.md
+        CHANGELOG.md
+        LICENSE*
+      )
     ]
   end
 
@@ -99,6 +110,9 @@ defmodule MoneyInput.MixProject do
       Exceptions: [
         Money.Input.NoNumberSymbolsError,
         Money.Input.ValidationError
+      ],
+      Internals: [
+        Money.Input.Gettext
       ]
     ]
   end
@@ -106,7 +120,7 @@ defmodule MoneyInput.MixProject do
   defp deps do
     [
       {:ex_money, "~> 6.3 and >= 6.3.1"},
-      {:localize, "~> 1.7"},
+      {:localize, "~> 1.12"},
       {:phoenix_html, "~> 4.0", optional: true},
       {:phoenix_live_view, "~> 1.0", optional: true},
       {:ecto, "~> 3.10", optional: true},
@@ -125,6 +139,11 @@ defmodule MoneyInput.MixProject do
     end
   end
 
-  defp elixirc_paths(:test), do: ["lib", "test/support"]
-  defp elixirc_paths(_), do: ["lib"]
+  defp elixirc_paths(:test) do
+    ["lib", "test/support"]
+  end
+
+  defp elixirc_paths(_) do
+    ["lib"]
+  end
 end

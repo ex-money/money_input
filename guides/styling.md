@@ -8,7 +8,7 @@ The baseline stylesheet at `priv/static/money_input.css` is opt-in. You can impo
 
 ## 1. Where the CSS lives
 
-`money_input` ships one stylesheet:
+`ex_money_input` ships one stylesheet:
 
 ```text
 priv/static/money_input.css
@@ -31,7 +31,7 @@ If you prefer not to ship the baseline at all (e.g. you'll write Tailwind utilit
 The baseline reads from a small set of `--mi-*` tokens declared on `:root`. Override any of these in your own stylesheet to retheme without touching component rules:
 
 | Token | Default | Purpose |
-| --- | --- | --- |
+|---|---|---|
 | `--mi-border` | `#d4d4d8` | Wrapper + picker borders. |
 | `--mi-border-focus` | `#047857` | Wrapper outline when an inner field has focus. |
 | `--mi-bg` | `#ffffff` | Wrapper background, picker overlay background. |
@@ -44,7 +44,7 @@ The baseline reads from a small set of `--mi-*` tokens declared on `:root`. Over
 | `--mi-radius` | `0.375rem` | Wrapper + overlay corner radius. |
 | `--mi-font` | `inherit` | Font family for inputs. |
 
-Example — match a dark theme by redeclaring at the host-app level:
+The stylesheet already carries dark values for these tokens. They apply when the operating system prefers a dark theme and the page has not set `data-theme="light"` on an ancestor, and whenever an ancestor carries `data-theme="dark"`. To use your own palette instead, redeclare the tokens at the host-app level:
 
 ```css
 :root {
@@ -60,7 +60,7 @@ Example — match a dark theme by redeclaring at the host-app level:
 }
 ```
 
-Tokens are read at paint time, so a theme toggle that flips a `data-theme="dark"` attribute on `<html>` can simply redeclare them inside a `[data-theme="dark"]` selector.
+Tokens are read at paint time, so a theme toggle that flips a `data-theme="dark"` attribute on `<html>` switches the picker and the money input with it. A class-based toggle, such as Tailwind's `dark` class, redeclares the tokens under its own selector.
 
 ---
 
@@ -165,8 +165,8 @@ When used inline as `<.money_input currency_picker={true}>`, the picker replaces
               data-currency-picker-close>×</button>
     </div>
     <ul class="currency-picker-list" role="listbox" data-currency-picker-list>
-      <li class="currency-picker-section">Recent</li>
-      <li class="currency-picker-row" role="option" tabindex="-1"
+      <li class="currency-picker-section currency-picker-section-recents">Recents</li>
+      <li class="currency-picker-row is-recent" role="option" tabindex="-1"
           data-currency-picker-row
           data-code="USD" data-name="US Dollar"
           data-country="United States" data-symbol="$"
@@ -191,7 +191,7 @@ When used inline as `<.money_input currency_picker={true}>`, the picker replaces
 Classes you can target:
 
 | Class | What it is |
-| --- | --- |
+|---|---|
 | `.currency-picker` | Outer positioning container (relative). Add via `:class`. |
 | `.currency-picker-trigger` | The button users click to open the overlay. Add via `:button_class`. |
 | `.currency-picker-flag` | The flag emoji span. Used both in the trigger and inside each row. |
@@ -202,7 +202,9 @@ Classes you can target:
 | `.currency-picker-search` | The filter `<input type="search">`. |
 | `.currency-picker-close` | The × dismiss button. |
 | `.currency-picker-list` | The `<ul role="listbox">`. |
-| `.currency-picker-section` | The "Recent" / "Preferred" / "All currencies" group heading. |
+| `.currency-picker-section` | The "Recents" / "Preferred" / "All currencies" group heading. |
+| `.currency-picker-section-recents` | The "Recents" heading, which the JS hook adds when there are recent selections. |
+| `.currency-picker-row.is-recent` | A row the JS hook copies into the "Recents" section. |
 | `.currency-picker-row` | A selectable row. Add via `:row_class`. |
 | `.currency-picker-row-code` | The 3-letter ISO code inside a row. |
 | `.currency-picker-row-name` | The localized currency name. |
@@ -235,7 +237,7 @@ Data attributes worth styling against:
 
 ## 5. Mobile sheet variant
 
-By default, the picker overlay floats as a 22 rem dropdown anchored to the trigger. Below 600 px viewport width, the JS hook adds `.is-sheet` to the wrapper and the overlay becomes a full-screen modal sliding up from the bottom:
+By default, the picker overlay floats as a 22 rem dropdown anchored to the trigger. At 640 px viewport width and below, the JS hook adds `.is-sheet` to the wrapper and the overlay becomes a full-screen modal sliding up from the bottom:
 
 ```css
 .currency-picker.is-sheet .currency-picker-overlay {
@@ -304,7 +306,7 @@ Pass utility strings directly on each component. The attributes are `:class`, `:
 <.money_input
   form={@form}
   field={:price}
-  currency={:USD}
+  default_currency={:USD}
   class="rounded-xl border-2 border-indigo-200 focus-within:border-indigo-600 focus-within:outline-indigo-600"
   input_class="px-4 py-3 text-lg"
   symbol_class="bg-indigo-50 text-indigo-900 font-semibold"
@@ -365,7 +367,9 @@ currency-picker-search
 currency-picker-close
 currency-picker-list
 currency-picker-section
+currency-picker-section-recents
 currency-picker-row
+currency-picker-row.is-recent
 currency-picker-row-code
 currency-picker-row-name
 currency-picker-row-symbol

@@ -22,7 +22,7 @@ defmodule Money.Input.Cast do
     codes.
 
   The function is modelled after `Money.Ecto.Composite.Type.cast/2`
-  (in `money_sql`) so behaviour stays consistent across the two
+  (in `ex_money_sql`) so behaviour stays consistent across the two
   paths. We host our own copy to avoid taking on `ecto_sql` as a
   hard dependency.
 
@@ -62,8 +62,9 @@ defmodule Money.Input.Cast do
   * `{:ok, nil}` for blank input — `nil`, `""`, a map with an
     empty `amount`, or a map with no `amount` key at all.
 
-  * `{:error, term()}` if the cast fails — typically an
-    `{exception, message}` tuple.
+  * `{:error, Exception.t()}` if the cast fails, such as
+    `Money.UnknownCurrencyError`, `Money.Invalid` or
+    `Localize.InvalidLocaleError`.
 
   ### Examples
 
@@ -86,14 +87,24 @@ defmodule Money.Input.Cast do
       {:ok, Money.new(:GBP, "5.00")}
 
   """
-  @spec cast(input(), Keyword.t()) :: {:ok, Money.t() | nil} | {:error, term()}
+  @spec cast(input(), Keyword.t()) :: {:ok, Money.t() | nil} | {:error, Exception.t()}
   def cast(input, options \\ [])
 
-  def cast(nil, _options), do: {:ok, nil}
-  def cast(%Money{} = money, _options), do: {:ok, money}
+  def cast(nil, _options) do
+    {:ok, nil}
+  end
 
-  def cast(%{"amount" => "", "currency" => _}, _options), do: {:ok, nil}
-  def cast(%{"amount" => nil, "currency" => _}, _options), do: {:ok, nil}
+  def cast(%Money{} = money, _options) do
+    {:ok, money}
+  end
+
+  def cast(%{"amount" => "", "currency" => _}, _options) do
+    {:ok, nil}
+  end
+
+  def cast(%{"amount" => nil, "currency" => _}, _options) do
+    {:ok, nil}
+  end
 
   def cast(%{} = map, options) do
     amount = Map.get(map, "amount") || Map.get(map, :amount)
@@ -104,7 +115,9 @@ defmodule Money.Input.Cast do
     do_cast(currency, amount, options)
   end
 
-  def cast("", _options), do: {:ok, nil}
+  def cast("", _options) do
+    {:ok, nil}
+  end
 
   def cast(string, options) when is_binary(string) do
     # `Money.parse/2` already handles surrounding whitespace,
@@ -131,11 +144,17 @@ defmodule Money.Input.Cast do
 
   # ── internal ────────────────────────────────────────────────
 
-  defp do_cast(_currency, "", _options), do: {:ok, nil}
-  defp do_cast(_currency, nil, _options), do: {:ok, nil}
+  defp do_cast(_currency, "", _options) do
+    {:ok, nil}
+  end
 
-  defp do_cast(nil, _amount, _options),
-    do: {:error, Money.UnknownCurrencyError.exception("Currency must not be nil")}
+  defp do_cast(_currency, nil, _options) do
+    {:ok, nil}
+  end
+
+  defp do_cast(nil, _amount, _options) do
+    {:error, Money.UnknownCurrencyError.exception("Currency must not be nil")}
+  end
 
   defp do_cast(currency, amount, options) do
     currency
@@ -151,13 +170,17 @@ defmodule Money.Input.Cast do
   # Errors raised from Localize (an invalid `:locale`, say) already
   # arrive as exception structs under Localize 1.0, so those pass
   # straight through.
-  defp normalise_money_result(%Money{} = money), do: {:ok, money}
+  defp normalise_money_result(%Money{} = money) do
+    {:ok, money}
+  end
 
-  defp normalise_money_result({:error, %{__exception__: true} = exception}),
-    do: {:error, exception}
+  defp normalise_money_result({:error, %{__exception__: true} = exception}) do
+    {:error, exception}
+  end
 
-  defp normalise_money_result({:error, {module, message}}) when is_atom(module),
-    do: {:error, module.exception(message)}
+  defp normalise_money_result({:error, {module, message}}) when is_atom(module) do
+    {:error, module.exception(message)}
+  end
 
   # `Money.new/3` parses string amounts locale-aware when `:locale`
   # is supplied, so this is the bridge to our caller's locale. Any

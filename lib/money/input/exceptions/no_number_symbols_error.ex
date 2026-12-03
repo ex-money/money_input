@@ -20,8 +20,8 @@ defmodule Money.Input.NoNumberSymbolsError do
     "No number symbols available for locale #{inspect(locale)}"
   end
 
-  def message(%__MODULE__{locale: locale, number_system: ns}) do
+  def message(%__MODULE__{locale: locale, number_system: number_system}) do
     "No number symbols available for locale #{inspect(locale)} " <>
-      "and number system #{inspect(ns)}"
+      "and number system #{inspect(number_system)}"
   end
 end

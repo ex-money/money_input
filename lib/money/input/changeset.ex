@@ -15,7 +15,8 @@ if Code.ensure_loaded?(Ecto.Changeset) do
       `Money.Input.Validator.validate_money/2`.
 
     Plain-number fields (`:integer`, `:decimal`) are validated
-    by the sibling `Localize.Inputs.Changeset.validate_number/3`.
+    by `Localize.Inputs.Number.Changeset.validate_number/3` from
+    the sibling `localize_number_inputs` package.
 
         schema "products" do
           field :price, Money.Ecto.Composite.Type

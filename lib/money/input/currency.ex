@@ -11,8 +11,9 @@ defmodule Money.Input.Currency do
 
   All locale lookups go through `Localize.validate_locale/1`;
   the resulting `t:Localize.LanguageTag.t/0`'s
-  `:cldr_locale_id` is the canonical id we report back. Number
-  system resolution goes through
+  `:matched_locale_id`, the configured locale whose data the
+  separators and symbols are read from, is the id we report
+  back. Number system resolution goes through
   `Localize.Number.System.number_system_from_locale/1` so
   Arabic-Indic, Persian, and other non-Latin digit systems are
   handled correctly (no assumption of `:latn`).
@@ -31,7 +32,8 @@ defmodule Money.Input.Currency do
   Locale + currency display data resolved by
   `currency_for_locale/2`.
 
-  * `:locale` — the canonical CLDR locale id (atom).
+  * `:locale` — the configured locale whose data is used, the
+    tag's `:matched_locale_id` (atom).
 
   * `:language_tag` — the full `t:Localize.LanguageTag.t/0` for
     callers needing access to extensions, regions, scripts, etc.
@@ -39,9 +41,15 @@ defmodule Money.Input.Currency do
   * `:number_system` — the active number system (`:latn`,
     `:arab`, `:arabext`, …).
 
-  * `:decimal` — the locale's decimal separator character.
+  * `:decimal` — the decimal separator the amount is written
+    with: the locale's currency decimal separator where CLDR
+    gives one (`"."` in `fr-CH`), its number decimal separator
+    otherwise.
 
-  * `:group` — the locale's grouping separator character.
+  * `:group` — the grouping separator the amount is written
+    with: the locale's currency grouping separator where CLDR
+    gives one (`"."` in `de-AT`), its number grouping separator
+    otherwise.
 
   * `:minus_sign` — the locale's minus sign character.
 
@@ -159,29 +167,52 @@ defmodule Money.Input.Currency do
 
     with {:ok, language_tag} <- Localize.validate_locale(locale || Localize.get_locale()),
          {:ok, number_system} <- System.number_system_from_locale(language_tag),
-         {:ok, symbols} <- resolve_symbols(language_tag, number_system),
+         {:ok, separators} <- resolve_separators(language_tag, number_system),
          {:ok, grouping} <- resolve_grouping(language_tag, number_system),
          {:ok, currency} <- resolve_currency(currency_code, language_tag),
          {:ok, symbol_position} <- resolve_symbol_position(currency, language_tag, number_system),
          {:ok, symbol} <- resolve_symbol(currency, symbol_kind) do
       {:ok,
-       %__MODULE__{
-         locale: language_tag.cldr_locale_id,
+       struct!(__MODULE__,
+         locale: language_tag.matched_locale_id,
          language_tag: language_tag,
          number_system: number_system,
-         decimal: symbol_string(symbols.decimal),
-         group: symbol_string(symbols.group),
-         minus_sign: symbol_string(symbols.minus_sign),
+         decimal: separators.decimal,
+         group: separators.group,
+         minus_sign: separators.minus_sign,
          grouping: grouping,
          currency: currency,
          symbol: symbol,
          symbol_position: symbol_position,
          iso_digits: currency && currency.iso_digits
-       }}
+       )}
     end
   end
 
-  # ── locale + number system → symbols ───────────────────────
+  # ── locale + number system → separators ────────────────
+
+  defp resolve_separators(language_tag, number_system) do
+    with {:ok, symbols} <- resolve_symbols(language_tag, number_system) do
+      separators(symbols, language_tag, number_system)
+    end
+  end
+
+  # The amount is a currency amount, so the separators are the ones
+  # `Money.to_string/2` writes it with: a locale's currency
+  # separators where CLDR gives them (`de-AT` groups with ".",
+  # `fr-CH` writes "." for the decimal), its number separators
+  # otherwise.
+  defp separators(symbols, language_tag, number_system) do
+    decimal = symbol_string(Map.get(symbols, :currency_decimal) || Map.get(symbols, :decimal))
+    group = symbol_string(Map.get(symbols, :currency_group) || Map.get(symbols, :group))
+    minus_sign = symbol_string(Map.get(symbols, :minus_sign))
+
+    if is_binary(decimal) and is_binary(group) and is_binary(minus_sign) do
+      {:ok, %{decimal: decimal, group: group, minus_sign: minus_sign}}
+    else
+      no_number_symbols(language_tag, number_system)
+    end
+  end
 
   defp resolve_symbols(language_tag, number_system) do
     case Symbol.number_symbols_for(language_tag, number_system) do
@@ -199,28 +230,46 @@ defmodule Money.Input.Currency do
   # key of `Localize.Number.System.number_systems_for/1`
   # (e.g. `:latn` for `en`, `:arabext` for `fa`).
   defp default_number_system_symbols(language_tag, number_system) do
-    with {:ok, %{default: default_system}} <- System.number_systems_for(language_tag),
-         true <- default_system != number_system,
-         {:ok, symbols} <- Symbol.number_symbols_for(language_tag, default_system) do
-      {:ok, symbols}
-    else
-      _ ->
-        {:error,
-         NoNumberSymbolsError.exception(
-           locale: language_tag.cldr_locale_id,
-           number_system: number_system
-         )}
+    case System.number_systems_for(language_tag) do
+      {:ok, %{default: default_system}} when default_system != number_system ->
+        default_system_symbols(language_tag, default_system, number_system)
+
+      _other ->
+        no_number_symbols(language_tag, number_system)
     end
+  end
+
+  defp default_system_symbols(language_tag, default_system, number_system) do
+    case Symbol.number_symbols_for(language_tag, default_system) do
+      {:ok, symbols} -> {:ok, symbols}
+      {:error, _reason} -> no_number_symbols(language_tag, number_system)
+    end
+  end
+
+  defp no_number_symbols(language_tag, number_system) do
+    {:error,
+     NoNumberSymbolsError.exception(
+       locale: language_tag.matched_locale_id,
+       number_system: number_system
+     )}
   end
 
   # Number-symbol fields are either a plain binary or a map of
   # variants keyed by `:standard` / `:accounting` / etc. Every
-  # locale CLDR ships has one of these two shapes (verified
-  # empirically across ~70 locales). If a new shape ever appears
-  # we want a loud `FunctionClauseError` so it surfaces rather
-  # than silently returning garbage from `Map.values/1`.
-  defp symbol_string(value) when is_binary(value), do: value
-  defp symbol_string(%{standard: value}) when is_binary(value), do: value
+  # locale CLDR ships has one of these two shapes. Any other
+  # shape is `nil`, which `separators/3` reports as
+  # `Money.Input.NoNumberSymbolsError` rather than raising.
+  defp symbol_string(value) when is_binary(value) do
+    value
+  end
+
+  defp symbol_string(%{standard: value}) when is_binary(value) do
+    value
+  end
+
+  defp symbol_string(_value) do
+    nil
+  end
 
   # ── digit grouping from the CLDR format pattern ───────────
   #
@@ -243,7 +292,9 @@ defmodule Money.Input.Currency do
   # where `Money.to_string/2` takes it from when it writes the amount, and
   # its digits are the currency's own.
 
-  defp resolve_currency(nil, _language_tag), do: {:ok, nil}
+  defp resolve_currency(nil, _language_tag) do
+    {:ok, nil}
+  end
 
   defp resolve_currency(code, language_tag) do
     LocalizeCurrency.currency_for_code(code, locale: language_tag, fallback: true)
@@ -267,12 +318,16 @@ defmodule Money.Input.Currency do
   end
 
   defp position_in_pattern(pattern) do
-    if currency_position(pattern) <= digit_position(pattern), do: :prefix, else: :suffix
+    if currency_position(pattern) <= digit_position(pattern) do
+      :prefix
+    else
+      :suffix
+    end
   end
 
   defp currency_position(pattern) do
     case :binary.match(pattern, @currency_indicator) do
-      {pos, _} -> pos
+      {position, _length} -> position
       :nomatch -> -1
     end
   end
@@ -281,7 +336,7 @@ defmodule Money.Input.Currency do
     @digit_indicators
     |> Enum.map(&:binary.match(pattern, &1))
     |> Enum.flat_map(fn
-      {pos, _} -> [pos]
+      {position, _length} -> [position]
       :nomatch -> []
     end)
     |> Enum.min(fn -> -1 end)
@@ -289,8 +344,11 @@ defmodule Money.Input.Currency do
 
   # ── currency symbol selection ──────────────────────────────
 
-  defp resolve_symbol(nil, _kind), do: {:ok, nil}
+  defp resolve_symbol(nil, _kind) do
+    {:ok, nil}
+  end
 
-  defp resolve_symbol(%LocalizeCurrency{} = currency, kind),
-    do: LocalizeCurrency.symbol(currency, kind)
+  defp resolve_symbol(%LocalizeCurrency{} = currency, kind) do
+    LocalizeCurrency.symbol(currency, kind)
+  end
 end

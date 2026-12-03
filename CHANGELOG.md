@@ -1,5 +1,21 @@
 # Changelog
 
+## [v0.3.4] — Unreleased
+
+### Changed
+
+* Requires `localize ~> 1.12`. `Money.Input.Currency`'s `:locale` and the components' `data-locale` are the tag's `matched_locale_id`, the field Localize 1.12 renames from `cldr_locale_id`.
+
+* The hex package no longer ships `priv/static/money.png`, which nothing used.
+
+### Fixed
+
+* In `de-AT` and `fr-CH`, whose currency amounts have separators of their own, `Money.Input.Currency` and the `data-decimal` / `data-group` attributes give those separators, as the server writes the amount, where the `MoneyInput` hook wrote `1'234'567,89` for `1'234'567.89` in `fr-CH`.
+
+* `<.money_input>` and `<.currency_picker>` no longer raise on an attribute of the wrong type, which is read as if absent: a `:form` that is not a form names the inputs from `:field`, and a map `:class` is dropped. A `Money` bound is written as its plain amount.
+
+* `Money.Input.Validator.validate_money/2` ignores a `:min` or `:max` it cannot build a `Money` from, where it raised `FunctionClauseError`.
+
 ## [v0.3.3] — 2026-11-18
 
 ### Added
@@ -70,7 +86,7 @@
 
 ## [v0.2.3] — 2026-05-17
 
-### Bug Fixes
+### Fixed
 
 * `Money.Input.Validator.validate_money/2` no longer raises `FunctionClauseError` when called with a non-`%Money{}` value (binary, atom, map, etc.). `check_money_range/3` now has a final catch-all that skips the range check on type mismatch.
 
@@ -84,13 +100,13 @@
 
 ## [v0.2.2] — 2026-05-17
 
-### Bug Fixes
+### Fixed
 
 * Currency picker's search `<input>` field now picks up the dark theme. The element had no explicit `background`/`color` declarations, so it fell back to the browser-default white/black even when the rest of the picker overlay correctly used the dark `--mi-*` tokens.
 
 ## [v0.2.1] — 2026-05-17
 
-### Bug Fixes
+### Fixed
 
 * `Money.Input.Components.money_input/1` no longer raises when the form submits an empty or unknown currency (e.g. the picker's hidden carrier before any selection). `normalize_currency_code/1` blacklists `""` and `:""`, and `assign_money_locale_data/1` falls back to the locale's natural currency on unknown ISO codes instead of `MatchError`.
 

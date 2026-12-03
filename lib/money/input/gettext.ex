@@ -18,6 +18,7 @@ if Code.ensure_loaded?(Gettext.Backend) do
     MF2 (MessageFormat 2) syntax for placeholders, plural/select
     selectors, and inline markup — consistent with the rest of the
     Localize ecosystem.
+
     """
     use Gettext.Backend,
       otp_app: :ex_money_input,

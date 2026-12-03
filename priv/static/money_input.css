@@ -2,7 +2,7 @@
  *
  * Imported by consumers via:
  *
- *   @import "money_input/priv/static/money_input.css";
+ *   @import "../../deps/ex_money_input/priv/static/money_input.css";
  *
  * Designed to be minimal — uses neutral CSS variables so the host
  * app's theme drives the look. Override these to integrate with
@@ -25,7 +25,7 @@
 
 /* Dark-mode defaults. Consumers using a class-based theme
    toggle (Tailwind's `dark:` etc.) should redeclare these
-   under their own selector — see the README for the
+   under their own selector — see the styling guide for the
    override pattern. Honoured automatically when the OS
    prefers dark and the host page hasn't opted into a
    specific theme. */

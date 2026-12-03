@@ -8,6 +8,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
 
     * `money_input/1` — money input with a fixed currency or an
       embedded `currency_picker/1`.
+
     * `currency_picker/1` — first-class searchable currency picker
       (flag glyphs, recents in `localStorage`, mobile sheet
       variant, keyboard nav).
@@ -18,21 +19,29 @@ if Code.ensure_loaded?(Phoenix.Component) and
     formatting and full picker behaviour.
 
     For a plain *number* input (no currency), use
-    [`Localize.Inputs.Components.number_input/1`](https://hexdocs.pm/localize_inputs)
-    from the sibling `localize_inputs` package.
+    [`Localize.Inputs.Number.Components.number_input/1`](https://hexdocs.pm/localize_number_inputs)
+    from the sibling `localize_number_inputs` package.
 
     ## Setup
 
-    Add the JS hooks in your `assets/js/app.js`:
+    Install the AutoNumeric peer dependency:
 
-        import { MoneyInput, CurrencyPicker } from "ex_money_input"
-        let Hooks = {}
-        Hooks.MoneyInput = MoneyInput
-        Hooks.CurrencyPicker = CurrencyPicker
+    ```bash
+    npm install autonumeric
+    ```
 
-    And install the AutoNumeric peer dep:
+    And add the JS hooks in your `assets/js/app.js`:
 
-        npm install autonumeric
+    ```javascript
+    import AutoNumeric from "autonumeric"
+    import Hooks from "ex_money_input"
+
+    Hooks.configure({ AutoNumeric })
+
+    let liveSocket = new LiveSocket("/live", Socket, {
+      hooks: { ...Hooks }
+    })
+    ```
 
     See `Money.Input` for a full feature overview.
 
@@ -66,6 +75,24 @@ if Code.ensure_loaded?(Phoenix.Component) and
       overlay are off; the form still submits a valid
       `%{"amount", "currency"}` map for `Money.Ecto.Composite.Type`.
 
+    * **A `:value`, `:min`, `:max`, `:allowed`, `:preferred` or
+      `:current` of an unexpected shape** — a struct value other
+      than `Money` or `Decimal` renders a blank amount, a bound
+      that is not a number drops its `data-min` / `data-max`
+      attribute, and entries of `:allowed` / `:preferred` that
+      cannot be currency codes are left out.
+
+    * **Any other attribute of the wrong type** — it is read as if
+      it were absent. A class that is not a string or a list of
+      strings, and an id, name or placeholder that is not a
+      string, are dropped; `:variant` or `:symbol_position`
+      outside its values is `:auto`; a `:recents_limit` that is
+      not a non-negative integer is 5. A `:form` that is not a
+      `Phoenix.HTML.Form` is no form: `money_input/1` names its
+      inputs from `:field` (`price[amount]`), or `money` without a
+      field, and `currency_picker/1` renders no hidden input
+      unless it has a `:name`.
+
     """
 
     use Phoenix.Component
@@ -73,6 +100,11 @@ if Code.ensure_loaded?(Phoenix.Component) and
 
     alias Money.Input.Components.Flags
     alias Money.Input.Currency
+
+    @default_recents_limit 5
+    @default_field_name "money"
+    @symbol_positions [:auto, :prefix, :suffix]
+    @variants [:auto, :dropdown, :sheet]
 
     @doc """
     Locale-aware money input.
@@ -85,6 +117,15 @@ if Code.ensure_loaded?(Phoenix.Component) and
     `currency_picker/1` in the symbol-adornment position so the
     user can switch currencies. Currency-aware precision: USD
     accepts 2 decimals, JPY 0, BHD 3.
+
+    ### Arguments
+
+    * `assigns` is the map of attributes listed under
+      "Attributes" below.
+
+    ### Returns
+
+    * A `Phoenix.LiveView.Rendered` struct.
 
     ### Attributes
 
@@ -107,7 +148,12 @@ if Code.ensure_loaded?(Phoenix.Component) and
         />
 
     """
-    attr(:form, Phoenix.HTML.Form, required: true)
+    attr(:form, :any,
+      required: true,
+      doc:
+        "A `Phoenix.HTML.Form`. Anything else renders without a form, naming the inputs from `:field`."
+    )
+
     attr(:field, :atom, required: true)
     attr(:value, :any, default: nil)
 
@@ -128,7 +174,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
     attr(:max, :any, default: nil)
     attr(:align, :atom, default: :right, values: [:left, :right, :center])
     attr(:placeholder, :string, default: nil)
-    attr(:symbol_position, :atom, default: :auto, values: [:auto, :prefix, :suffix])
+    attr(:symbol_position, :atom, default: :auto, values: @symbol_positions)
     attr(:symbol_kind, :atom, default: :symbol, values: [:symbol, :iso, :narrow, :none])
     attr(:js, :boolean, default: true)
     attr(:class, :string, default: nil)
@@ -143,6 +189,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
     def money_input(assigns) do
       assigns =
         assigns
+        |> coerce_money_input_attributes()
         |> assign_money_field_names()
         |> assign_money_locale()
         |> assign_money_value()
@@ -164,7 +211,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
         data-symbol-position={@symbol_position}
         data-min={value_attr(@min)}
         data-max={value_attr(@max)}
-        phx-hook={if @js, do: "MoneyInput"}
+        phx-hook={@js && "MoneyInput"}
         id={"#{@amount_id}-wrapper"}
       >
         <.money_adornment
@@ -268,6 +315,15 @@ if Code.ensure_loaded?(Phoenix.Component) and
     sorted currency list. On mobile, the overlay becomes a
     full-screen sheet.
 
+    ### Arguments
+
+    * `assigns` is the map of attributes listed under
+      "Attributes" below.
+
+    ### Returns
+
+    * A `Phoenix.LiveView.Rendered` struct.
+
     ### Examples
 
         <.currency_picker
@@ -278,7 +334,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
         />
 
     """
-    attr(:form, Phoenix.HTML.Form, default: nil)
+    attr(:form, :any, default: nil, doc: "A `Phoenix.HTML.Form`. Anything else is no form.")
     attr(:field, :atom, default: nil)
 
     attr(:name, :string,
@@ -295,7 +351,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
     attr(:current, :atom, required: true)
     attr(:allowed, :list, default: nil)
     attr(:preferred, :list, default: [])
-    attr(:recents_limit, :integer, default: 5)
+    attr(:recents_limit, :integer, default: @default_recents_limit)
 
     attr(:locale, :any,
       default: nil,
@@ -303,7 +359,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
         "A locale string, atom or `Localize.LanguageTag`. Defaults to the current locale (`Localize.get_locale/0`)."
     )
 
-    attr(:variant, :atom, default: :auto, values: [:auto, :dropdown, :sheet])
+    attr(:variant, :atom, default: :auto, values: @variants)
     attr(:id, :string, default: nil)
     attr(:class, :string, default: nil)
     attr(:button_class, :string, default: nil)
@@ -311,7 +367,10 @@ if Code.ensure_loaded?(Phoenix.Component) and
     attr(:row_class, :string, default: nil)
 
     def currency_picker(assigns) do
-      assigns = assign_picker(assigns)
+      assigns =
+        assigns
+        |> coerce_picker_attributes()
+        |> assign_picker()
 
       ~H"""
       <div
@@ -319,10 +378,10 @@ if Code.ensure_loaded?(Phoenix.Component) and
         id={@id}
         data-currency-picker
         data-locale={@locale_id}
-        data-current={to_string(@current)}
+        data-current={@current_code}
         data-variant={to_string(@variant)}
         data-recents-limit={@recents_limit}
-        data-preferred={Enum.map_join(@preferred, ",", &to_string/1)}
+        data-preferred={Enum.map_join(@preferred, ",", &currency_code_string/1)}
         phx-hook="CurrencyPicker"
       >
         <button
@@ -333,7 +392,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
           aria-expanded="false"
         >
           <span class="currency-picker-flag" aria-hidden="true">{flag_for(@current)}</span>
-          <span class="currency-picker-code">{@current}</span>
+          <span class="currency-picker-code">{@current_code}</span>
           <span class="currency-picker-caret" aria-hidden="true">▾</span>
         </button>
         <%= if @hidden_name do %>
@@ -341,7 +400,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
             type="hidden"
             name={@hidden_name}
             id={@hidden_id}
-            value={to_string(@current)}
+            value={@current_code}
             data-currency-picker-value
           />
         <% end %>
@@ -369,7 +428,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
           </div>
           <ul class="currency-picker-list" role="listbox" data-currency-picker-list>
             <%= for {section_label, rows} <- @sections do %>
-              <%= if rows != [] do %>
+              <%= if match?([_ | _], rows) do %>
                 <li class="currency-picker-section" role="presentation">{section_label}</li>
                 <%= for row <- rows do %>
                   <li
@@ -382,7 +441,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
                     data-country={row.country}
                     data-symbol={row.symbol}
                     data-iso-digits={row.iso_digits}
-                    aria-selected={if row.code == to_string(@current), do: "true"}
+                    aria-selected={row.code == @current_code && "true"}
                   >
                     <span class="currency-picker-flag" aria-hidden="true">{row.flag}</span>
                     <span class="currency-picker-row-code">{row.code}</span>
@@ -428,11 +487,13 @@ if Code.ensure_loaded?(Phoenix.Component) and
 
     defp assign_money_value(assigns) do
       explicit = assigns.value
-      form_value = (assigns.form[assigns.field] || %{}).value
+      form_value = form_field_value(assigns.form, assigns.field)
       raw = explicit || form_value
 
       {amount, currency_from_value} = extract_amount_and_currency(raw)
-      effective_currency = currency_from_value || assigns.default_currency
+
+      effective_currency =
+        currency_from_value || normalize_currency_code(assigns.default_currency)
 
       {formatted, canonical} = format_amount(amount, effective_currency, assigns.language_tag)
 
@@ -522,47 +583,76 @@ if Code.ensure_loaded?(Phoenix.Component) and
 
     # money_input receives values in four shapes; we normalise to
     # `{amount, currency}` so the rest of the render path doesn't
-    # have to branch.
-    defp extract_amount_and_currency(nil), do: {nil, nil}
-    defp extract_amount_and_currency(""), do: {nil, nil}
-    defp extract_amount_and_currency(%Money{} = m), do: {m.amount, m.currency}
-    defp extract_amount_and_currency(%Decimal{} = d), do: {d, nil}
-    defp extract_amount_and_currency(v) when is_integer(v) or is_float(v), do: {v, nil}
+    # have to branch. Any other struct (a `Date`, say) has no
+    # amount, and is read with `Map.get/2` rather than Access,
+    # which a struct does not implement.
+    defp extract_amount_and_currency(nil) do
+      {nil, nil}
+    end
+
+    defp extract_amount_and_currency("") do
+      {nil, nil}
+    end
+
+    defp extract_amount_and_currency(%Money{amount: amount, currency: currency}) do
+      {amount, currency}
+    end
+
+    defp extract_amount_and_currency(%Decimal{} = amount) do
+      {amount, nil}
+    end
+
+    defp extract_amount_and_currency(amount) when is_integer(amount) or is_float(amount) do
+      {amount, nil}
+    end
+
+    defp extract_amount_and_currency(%_struct{}) do
+      {nil, nil}
+    end
 
     defp extract_amount_and_currency(%{} = map) do
-      amount =
-        map["amount"] || map[:amount] ||
-          Map.get(map, "amount") || Map.get(map, :amount)
-
-      currency =
-        normalize_currency_code(
-          map["currency"] || map[:currency] ||
-            Map.get(map, "currency") || Map.get(map, :currency)
-        )
+      amount = Map.get(map, "amount") || Map.get(map, :amount)
+      currency = normalize_currency_code(Map.get(map, "currency") || Map.get(map, :currency))
 
       {amount, currency}
     end
 
-    defp extract_amount_and_currency(value) when is_binary(value), do: {value, nil}
-    defp extract_amount_and_currency(_), do: {nil, nil}
+    defp extract_amount_and_currency(value) when is_binary(value) do
+      {value, nil}
+    end
 
-    defp normalize_currency_code(nil), do: nil
-    defp normalize_currency_code(:""), do: nil
-    defp normalize_currency_code(""), do: nil
-    defp normalize_currency_code(code) when is_atom(code), do: code
+    defp extract_amount_and_currency(_value) do
+      {nil, nil}
+    end
+
+    defp normalize_currency_code(nil) do
+      nil
+    end
+
+    defp normalize_currency_code(:"") do
+      nil
+    end
+
+    defp normalize_currency_code("") do
+      nil
+    end
+
+    defp normalize_currency_code(code) when is_atom(code) do
+      code
+    end
 
     defp normalize_currency_code(code) when is_binary(code) do
       String.to_existing_atom(String.upcase(code))
     rescue
-      _ -> nil
+      ArgumentError -> nil
     end
 
-    defp normalize_currency_code(_), do: nil
+    defp normalize_currency_code(_code) do
+      nil
+    end
 
     defp assign_money_field_names(assigns) do
-      field_struct = assigns.form[assigns.field]
-      base_name = field_struct.name
-      base_id = field_struct.id
+      {base_name, base_id} = field_name_and_id(assigns.form, assigns.field)
 
       assigns
       |> assign(:amount_name, "#{base_name}[amount]")
@@ -573,6 +663,134 @@ if Code.ensure_loaded?(Phoenix.Component) and
       |> assign_new(:class, fn -> nil end)
       |> assign_new(:input_class, fn -> nil end)
       |> assign_new(:symbol_class, fn -> nil end)
+    end
+
+    # Without a form the inputs are named from `:field` alone, and
+    # without a field either from `"money"`, so they still submit.
+    defp field_name_and_id(%Phoenix.HTML.Form{} = form, field) when not is_nil(field) do
+      field_struct = form[field]
+      {field_struct.name, field_struct.id}
+    end
+
+    defp field_name_and_id(_form, nil) do
+      {@default_field_name, @default_field_name}
+    end
+
+    defp field_name_and_id(_form, field) do
+      {to_string(field), to_string(field)}
+    end
+
+    defp form_field_value(%Phoenix.HTML.Form{} = form, field) when not is_nil(field) do
+      form[field].value
+    end
+
+    defp form_field_value(_form, _field) do
+      nil
+    end
+
+    # ── Internal: attribute coercion ──────────────────────────
+
+    # Render-path code never raises on what a caller passes, so an
+    # attribute of the wrong type is read as if it were absent: a
+    # class that is not a string or a list of strings, and an id,
+    # name or placeholder that is not a string, are dropped; an atom
+    # outside its `values` takes its default; a `:recents_limit` that
+    # is not a non-negative integer is the default limit; a `:form`
+    # that is not a `Phoenix.HTML.Form` is no form; and a `:field`
+    # that is not an atom or a non-empty string is no field.
+    defp coerce_money_input_attributes(assigns) do
+      assigns
+      |> assign(:form, coerce_form(assigns[:form]))
+      |> assign(:field, coerce_field(assigns[:field]))
+      |> assign(:class, coerce_class(assigns[:class]))
+      |> assign(:input_class, coerce_class(assigns[:input_class]))
+      |> assign(:symbol_class, coerce_class(assigns[:symbol_class]))
+      |> assign(:placeholder, coerce_string(assigns[:placeholder]))
+      |> assign(
+        :symbol_position,
+        coerce_member(assigns[:symbol_position], @symbol_positions, :auto)
+      )
+    end
+
+    defp coerce_picker_attributes(assigns) do
+      assigns
+      |> assign(:form, coerce_form(assigns[:form]))
+      |> assign(:field, coerce_field(assigns[:field]))
+      |> assign(:name, coerce_string(assigns[:name]))
+      |> assign(:input_id, coerce_string(assigns[:input_id]))
+      |> assign(:id, coerce_string(assigns[:id]))
+      |> assign(:class, coerce_class(assigns[:class]))
+      |> assign(:button_class, coerce_class(assigns[:button_class]))
+      |> assign(:overlay_class, coerce_class(assigns[:overlay_class]))
+      |> assign(:row_class, coerce_class(assigns[:row_class]))
+      |> assign(:variant, coerce_member(assigns[:variant], @variants, :auto))
+      |> assign(:recents_limit, coerce_recents_limit(assigns[:recents_limit]))
+    end
+
+    defp coerce_form(%Phoenix.HTML.Form{} = form) do
+      form
+    end
+
+    defp coerce_form(_form) do
+      nil
+    end
+
+    defp coerce_field(field) when is_atom(field) do
+      field
+    end
+
+    defp coerce_field(field) when is_binary(field) and field != "" do
+      field
+    end
+
+    defp coerce_field(_field) do
+      nil
+    end
+
+    defp coerce_class(class) when is_binary(class) do
+      class
+    end
+
+    defp coerce_class(classes) when is_list(classes) do
+      classes
+      |> Enum.filter(&is_binary/1)
+      |> join_classes()
+    end
+
+    defp coerce_class(_class) do
+      nil
+    end
+
+    defp join_classes([]) do
+      nil
+    end
+
+    defp join_classes([_ | _] = classes) do
+      Enum.join(classes, " ")
+    end
+
+    defp coerce_string(value) when is_binary(value) do
+      value
+    end
+
+    defp coerce_string(_value) do
+      nil
+    end
+
+    defp coerce_member(value, members, default) do
+      if value in members do
+        value
+      else
+        default
+      end
+    end
+
+    defp coerce_recents_limit(limit) when is_integer(limit) and limit >= 0 do
+      limit
+    end
+
+    defp coerce_recents_limit(_limit) do
+      @default_recents_limit
     end
 
     defp assign_money_locale_data(assigns) do
@@ -592,12 +810,12 @@ if Code.ensure_loaded?(Phoenix.Component) and
     # (unknown ISO code, empty picker carrier, etc.), fall back
     # to the locale's natural currency.
     #
-    # The last resort is a shaped `%Currency{}` rather than a
+    # The last resort is an empty `Money.Input.Currency` struct rather than a
     # bare `%{}`, which would crash `@locale_data.decimal` reads
     # with `KeyError`: every read resolves to `nil` and Phoenix
     # omits the attribute.
     defp money_locale_data(nil, _currency, _symbol_kind) do
-      %Currency{}
+      struct!(Currency, [])
     end
 
     defp money_locale_data(language_tag, currency, symbol_kind) do
@@ -616,26 +834,28 @@ if Code.ensure_loaded?(Phoenix.Component) and
           data
 
         {:error, _} ->
-          %Currency{locale: language_tag.cldr_locale_id, language_tag: language_tag}
+          struct!(Currency, locale: language_tag.matched_locale_id, language_tag: language_tag)
       end
     end
 
     defp assign_symbol_position(assigns) do
       position =
-        case assigns.symbol_position do
-          :auto -> assigns.locale_data.symbol_position || :prefix
-          explicit -> explicit
+        if assigns.symbol_position == :auto do
+          assigns.locale_data.symbol_position || :prefix
+        else
+          assigns.symbol_position
         end
 
       assign(assigns, :symbol_position, position)
     end
 
     defp assign_picker(assigns) do
-      allowed = assigns.allowed || curated_currencies()
-      # Coerce non-list `:preferred` to `[]` so downstream
-      # `Enum.map(preferred, ...)` never crashes on a typo'd
-      # attr (`nil`, a bare atom, etc.).
-      preferred = if is_list(assigns.preferred), do: assigns.preferred, else: []
+      # Coerce a non-list `:allowed` or `:preferred` (`nil`, a
+      # bare atom, etc.) so the `Enum` calls downstream never
+      # crash on a typo'd attr, and keep only entries that can be
+      # currency codes so the template can write each one out.
+      allowed = currency_codes(assigns.allowed, curated_currencies())
+      preferred = currency_codes(assigns.preferred, [])
       language_tag = validated_locale(assigns.locale)
 
       id = assigns[:id] || "currency-picker-#{System.unique_integer([:positive])}"
@@ -643,7 +863,8 @@ if Code.ensure_loaded?(Phoenix.Component) and
 
       assigns
       |> assign(:sections, picker_sections(preferred, allowed, language_tag))
-      |> assign(:locale_id, cldr_locale_id(language_tag))
+      |> assign(:locale_id, matched_locale_id(language_tag))
+      |> assign(:current_code, currency_code_string(assigns.current))
       # Write back the coerced list so the template's
       # `@preferred` reads the safe value, not the raw attr.
       |> assign(:preferred, preferred)
@@ -657,13 +878,31 @@ if Code.ensure_loaded?(Phoenix.Component) and
       |> assign_new(:row_class, fn -> nil end)
     end
 
+    defp currency_codes(codes, _default) when is_list(codes) do
+      Enum.filter(codes, &(is_atom(&1) or is_binary(&1)))
+    end
+
+    defp currency_codes(_codes, default) do
+      default
+    end
+
+    # A currency code as the picker writes it: `:USD` and `"USD"`
+    # are `"USD"`, and anything that is not a code is blank.
+    defp currency_code_string(code) when is_atom(code) or is_binary(code) do
+      to_string(code)
+    end
+
+    defp currency_code_string(_code) do
+      ""
+    end
+
     # An invalid locale (`nil` tag) renders no `data-locale`.
-    defp cldr_locale_id(nil) do
+    defp matched_locale_id(nil) do
       nil
     end
 
-    defp cldr_locale_id(%Localize.LanguageTag{cldr_locale_id: cldr_locale_id}) do
-      cldr_locale_id
+    defp matched_locale_id(%Localize.LanguageTag{matched_locale_id: matched_locale_id}) do
+      matched_locale_id
     end
 
     defp picker_sections(preferred, allowed, language_tag) do
@@ -743,17 +982,24 @@ if Code.ensure_loaded?(Phoenix.Component) and
       |> Enum.uniq()
     end
 
-    defp value_attr(nil), do: nil
-
-    # `to_string/1` raises for maps / tuples / structs
-    # without `String.Chars`. The component is render-path
-    # code so a typo'd attr like `min={%{}}` must NOT crash
-    # the page — drop the attr entirely on un-stringifiable
-    # values.
-    defp value_attr(value) do
+    # `:min` / `:max` as the plain number AutoNumeric takes for
+    # its bounds. The component is render-path code, so a value
+    # that is not a number (`min={%{}}`, a list, an atom) drops
+    # the attribute rather than crashing the page.
+    defp value_attr(value) when is_binary(value) or is_number(value) do
       to_string(value)
-    rescue
-      Protocol.UndefinedError -> nil
+    end
+
+    defp value_attr(%Decimal{} = value) do
+      Decimal.to_string(value, :normal)
+    end
+
+    defp value_attr(%Money{amount: %Decimal{} = amount}) do
+      Decimal.to_string(amount, :normal)
+    end
+
+    defp value_attr(_value) do
+      nil
     end
 
     # The digit grouping as "first,rest" ("3,2" for 12,34,567),
@@ -766,9 +1012,17 @@ if Code.ensure_loaded?(Phoenix.Component) and
       nil
     end
 
-    defp text_align_class(:left), do: "text-left"
-    defp text_align_class(:center), do: "text-center"
-    defp text_align_class(:right), do: "text-right"
+    defp text_align_class(:left) do
+      "text-left"
+    end
+
+    defp text_align_class(:center) do
+      "text-center"
+    end
+
+    defp text_align_class(_align) do
+      "text-right"
+    end
 
     # Used by the input's sr-only currency-name span. Prefers the
     # CLDR display name for the active locale; falls back to the
@@ -789,7 +1043,12 @@ if Code.ensure_loaded?(Phoenix.Component) and
       ""
     end
 
-    defp flag_for(code) when is_atom(code), do: Flags.flag_for(code)
-    defp flag_for(_), do: "🏳"
+    defp flag_for(code) when is_atom(code) do
+      Flags.flag_for(code)
+    end
+
+    defp flag_for(_code) do
+      "🏳"
+    end
   end
 end

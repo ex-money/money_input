@@ -188,13 +188,18 @@ defmodule Money.Input.Components.Flags do
   @doc "Returns a primary country/territory name for a currency code."
   @spec country_for(atom() | String.t()) :: String.t() | nil
   def country_for(code) when is_atom(code) do
-    case Map.get(@currency_to_territory, code) do
-      nil -> nil
-      territory -> Map.get(@country_names, territory, territory)
+    territory = Map.get(@currency_to_territory, code)
+
+    if is_nil(territory) do
+      nil
+    else
+      Map.get(@country_names, territory, territory)
     end
   end
 
-  def country_for(_), do: nil
+  def country_for(_) do
+    nil
+  end
 
   # Build the flag emoji from a 2-letter ISO 3166-1 alpha-2 code by
   # pairing each ASCII letter with U+1F1E6 (regional indicator A).
@@ -202,5 +207,7 @@ defmodule Money.Input.Components.Flags do
     <<a - ?A + 0x1F1E6::utf8, b - ?A + 0x1F1E6::utf8>>
   end
 
-  defp territory_flag(_), do: "🏳"
+  defp territory_flag(_) do
+    "🏳"
+  end
 end

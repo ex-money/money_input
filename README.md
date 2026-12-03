@@ -1,6 +1,6 @@
 # Money.Input
 
-Locale-aware money form input — `<.money_input>` and `<.currency_picker>` Phoenix HEEx components, an AutoNumeric-backed JS hook, and an Ecto changeset bridge. For a plain *number* input (no currency), see the sibling [`localize_inputs`](https://hex.pm/packages/localize_inputs) package, where `<.number_input>` lives.
+Locale-aware money form input — `<.money_input>` and `<.currency_picker>` Phoenix HEEx components, an AutoNumeric-backed JS hook, and an Ecto changeset bridge. For a plain *number* input (no currency), see the sibling [`localize_number_inputs`](https://hex.pm/packages/localize_number_inputs) package, where `<.number_input>` lives.
 
 ## Features
 
@@ -23,7 +23,7 @@ Money.Input supports **Elixir 1.17** and later on **OTP 26** and later.
 ```elixir
 def deps do
   [
-    {:ex_money_input, "~> 0.3.3"},
+    {:ex_money_input, "~> 0.3.4"},
 
     # Components and changeset bridge:
     {:phoenix_html, "~> 4.0"},
@@ -181,4 +181,4 @@ The full API reference is on [HexDocs](https://hexdocs.pm/ex_money_input).
 
 ## License
 
-Money.Input is released under the Apache License 2.0. See [LICENSE.md](https://github.com/ex-money/money_input/blob/v0.3.3/LICENSE.md).
+Money.Input is released under the Apache License 2.0. See [LICENSE.md](https://github.com/ex-money/money_input/blob/v0.3.4/LICENSE.md).

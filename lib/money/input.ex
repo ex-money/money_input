@@ -24,7 +24,7 @@ defmodule Money.Input do
   package — useful during local development, deployable to Fly.io.
 
   For plain *number* inputs (no currency), see the sibling
-  [`localize_inputs`](https://hex.pm/packages/localize_inputs)
+  [`localize_number_inputs`](https://hex.pm/packages/localize_number_inputs)
   package — `<.number_input>` lives there.
 
   ## Quick examples
@@ -53,13 +53,14 @@ defmodule Money.Input do
 
   ### Examples
 
-      iex> Money.Input.version() |> Version.parse!()
-      iex> :ok
-      :ok
+      iex> match?({:ok, _version}, Version.parse(Money.Input.version()))
+      true
 
   """
   @spec version() :: String.t()
   def version do
-    Application.spec(:ex_money_input, :vsn) |> to_string()
+    :ex_money_input
+    |> Application.spec(:vsn)
+    |> to_string()
   end
 end
