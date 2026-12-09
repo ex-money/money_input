@@ -13,7 +13,7 @@ Add the package and its optional partners to `mix.exs`. Only the first line is s
 ```elixir
 def deps do
   [
-    {:ex_money_input, "~> 0.3.4"},
+    {:ex_money_input, "~> 0.4.0"},
 
     # The components are activated when these are present:
     {:phoenix_html, "~> 4.0"},

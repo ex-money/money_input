@@ -23,7 +23,7 @@ Money.Input supports **Elixir 1.17** and later on **OTP 26** and later.
 ```elixir
 def deps do
   [
-    {:ex_money_input, "~> 0.3.4"},
+    {:ex_money_input, "~> 0.4.0"},
 
     # Components and changeset bridge:
     {:phoenix_html, "~> 4.0"},
@@ -104,7 +104,7 @@ Without AutoNumeric loaded the inputs still work — only live formatting and cu
 
 The hook configures AutoNumeric from the locale and the currency. To change how the field behaves while the user types, pass `:formatter_options`, a map or keyword list of AutoNumeric options in snake_case:
 
-```elixir
+```heex
 <.money_input
   form={@form}
   field={:price}
@@ -196,4 +196,4 @@ The full API reference is on [HexDocs](https://hexdocs.pm/ex_money_input).
 
 ## License
 
-Money.Input is released under the Apache License 2.0. See [LICENSE.md](https://github.com/ex-money/money_input/blob/v0.3.4/LICENSE.md).
+Money.Input is released under the Apache License 2.0. See [LICENSE.md](https://github.com/ex-money/money_input/blob/v0.4.0/LICENSE.md).

@@ -10,6 +10,6 @@ Follow-up work for `ex_money_input`, found in the 0.3.4 release review.
 
 ## Done
 
-* [x] **Configurable formatter options** — `<.money_input formatter_options={...}>` and `Money.Input.FormatterOptions`, for ex-money/money_input#3. 2026-12-09, unreleased.
+* [x] **Configurable formatter options** — `<.money_input formatter_options={...}>` and `Money.Input.FormatterOptions`, for ex-money/money_input#3. 2026-12-09, v0.4.0.
 
-* [x] **Update `mix.lock`** — `mix deps.update --all`: localize 1.12.1, ex_money 6.4.0, ecto 3.15.0, phoenix_live_view 1.2.15, plug 1.20.4 and the rest at their latest. 2026-12-09, unreleased.
+* [x] **Update `mix.lock`** — `mix deps.update --all`: localize 1.12.1, ex_money 6.4.0, ecto 3.15.0, phoenix_live_view 1.2.15, plug 1.20.4 and the rest at their latest. 2026-12-09, v0.4.0.
