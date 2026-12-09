@@ -21,15 +21,16 @@ defmodule Money.Input.FormatterOptions do
   of the same name.
 
   * `:decimal_character_alternative` — a key that types the locale's
-    decimal separator, as a one-character string, or `nil` or
-    `false` for none. Digits and the `+`, `-` and `−` signs are not
-    accepted. The default is `","` where the decimal separator is
+    decimal separator, as one punctuation mark or symbol, or `nil`
+    or `false` for none. Dashes and the `+` and `−` signs are not
+    accepted, nor are letters, digits, spaces and invisible
+    characters. The default is `","` where the decimal separator is
     `"."`, and `"."` everywhere else.
 
   * `:allow_decimal_padding` — `true` pads the decimals to the
     currency's digits (`1` is shown as `1.00`), `false` does not,
     `:floats` pads only an amount that has decimals, and a positive
-    integer pads to that many decimals. The default is `false`.
+    integer up to 18 pads to that many decimals. The default is `false`.
 
   * `:always_allow_decimal_character` — `true` lets the user type a
     decimal separator in a currency with no decimals. The default
@@ -92,6 +93,18 @@ defmodule Money.Input.FormatterOptions do
 
   alias Money.Input.FormatterOptionsError
 
+  # The most decimals `:allow_decimal_padding` may name. AutoNumeric
+  # pads no further than the field's decimals, so a larger number
+  # changes nothing, but its cost grows with the number: 10^8 takes
+  # seconds and 10^9 throws. 18 is more than any currency's digits,
+  # ISO or crypto.
+  @max_padding 18
+
+  # The most digits a step is written with, below the 6178 digits
+  # Decimal 3.2 will write before it raises.
+  @max_step_digits 6_144
+  @max_step_coefficient Integer.pow(10, @max_step_digits)
+
   @caret_positions %{
     nil => nil,
     start: "start",
@@ -125,9 +138,10 @@ defmodule Money.Input.FormatterOptions do
   @options %{
     decimal_character_alternative:
       {"decimalCharacterAlternative", :character,
-       "a one-character string that is not a digit or a sign, nil or false"},
+       "a punctuation mark or symbol that is not a dash or a sign, nil or false"},
     allow_decimal_padding:
-      {"allowDecimalPadding", :padding, "true, false, :floats or a positive integer"},
+      {"allowDecimalPadding", :padding,
+       "true, false, :floats or a positive integer no greater than #{@max_padding}"},
     always_allow_decimal_character: {"alwaysAllowDecimalCharacter", :boolean, "a boolean"},
     caret_position_on_focus:
       {"caretPositionOnFocus", {:enum, @caret_positions},
@@ -331,7 +345,8 @@ defmodule Money.Input.FormatterOptions do
     {:ok, "floats"}
   end
 
-  defp autonumeric_value(:padding, value) when is_integer(value) and value > 0 do
+  defp autonumeric_value(:padding, value)
+       when is_integer(value) and value > 0 and value <= @max_padding do
     {:ok, value}
   end
 
@@ -340,7 +355,7 @@ defmodule Money.Input.FormatterOptions do
   end
 
   defp autonumeric_value(:step, value) when is_integer(value) and value > 0 do
-    {:ok, Integer.to_string(value)}
+    autonumeric_value(:step, Decimal.new(value))
   end
 
   defp autonumeric_value(:step, value) when is_float(value) and value > 0 do
@@ -348,10 +363,19 @@ defmodule Money.Input.FormatterOptions do
   end
 
   # A finite, positive decimal, written without an exponent as
-  # AutoNumeric requires.
-  defp autonumeric_value(:step, %Decimal{sign: 1, coef: coef} = value)
-       when is_integer(coef) and coef > 0 do
-    {:ok, Decimal.to_string(value, :normal)}
+  # AutoNumeric requires. The exponent and coefficient are bounded
+  # first, so a step such as `1E+1000000000` costs nothing and one
+  # Decimal cannot write is refused rather than raising.
+  defp autonumeric_value(:step, %Decimal{sign: 1, coef: coef, exp: exp} = value)
+       when is_integer(coef) and coef > 0 and coef < @max_step_coefficient and
+              abs(exp) <= @max_step_digits do
+    digits = byte_size(Integer.to_string(coef))
+
+    if digits + abs(exp) <= @max_step_digits do
+      {:ok, Decimal.to_string(value, :normal)}
+    else
+      :error
+    end
   end
 
   defp autonumeric_value({:enum, values}, value) do
@@ -362,13 +386,17 @@ defmodule Money.Input.FormatterOptions do
     :error
   end
 
-  # A decimal-separator alternative that is a digit or a sign
-  # would change the amount the user types. The pattern is written
-  # inline: a compiled regex cannot be stored in a module attribute
-  # on OTP 28 and later.
+  # One punctuation mark or symbol. AutoNumeric also splits pasted
+  # text on the alternative, so a letter ("e" turns "1e5" into 15),
+  # a digit, a space, a mark or an invisible character would change
+  # the amount, and a dash or sign would be read as a minus sign by
+  # the hook's paste handling. The patterns are written inline: a
+  # compiled regex cannot be stored in a module attribute on OTP 28
+  # and later.
   defp character?(value) do
     String.valid?(value) and match?([_], String.codepoints(value)) and
-      not Regex.match?(~r/^[\p{Nd}+\-\x{2212}]$/u, value)
+      Regex.match?(~r/^[\p{P}\p{S}]$/u, value) and
+      not Regex.match?(~r/^[\p{Pd}+\x{2212}]$/u, value)
   end
 
   defp encode_entries([]) do

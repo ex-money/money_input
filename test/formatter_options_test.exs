@@ -19,10 +19,13 @@ defmodule Money.Input.FormatterOptionsTest do
         {:decimal_character_alternative, false, "decimalCharacterAlternative", nil},
         {:decimal_character_alternative, ".", "decimalCharacterAlternative", "."},
         {:decimal_character_alternative, "٫", "decimalCharacterAlternative", "٫"},
+        {:decimal_character_alternative, "/", "decimalCharacterAlternative", "/"},
+        {:decimal_character_alternative, "^", "decimalCharacterAlternative", "^"},
         {:allow_decimal_padding, true, "allowDecimalPadding", true},
         {:allow_decimal_padding, false, "allowDecimalPadding", false},
         {:allow_decimal_padding, :floats, "allowDecimalPadding", "floats"},
         {:allow_decimal_padding, 3, "allowDecimalPadding", 3},
+        {:allow_decimal_padding, 18, "allowDecimalPadding", 18},
         {:always_allow_decimal_character, true, "alwaysAllowDecimalCharacter", true},
         {:caret_position_on_focus, nil, "caretPositionOnFocus", nil},
         {:caret_position_on_focus, :start, "caretPositionOnFocus", "start"},
@@ -65,6 +68,15 @@ defmodule Money.Input.FormatterOptionsTest do
         {:decimal_character_alternative, "+"},
         {:decimal_character_alternative, "−"},
         {:decimal_character_alternative, <<0xFF>>},
+        {:decimal_character_alternative, "e"},
+        {:decimal_character_alternative, " "},
+        {:decimal_character_alternative, "\u00A0"},
+        {:decimal_character_alternative, "\t"},
+        {:decimal_character_alternative, "\u0301"},
+        {:decimal_character_alternative, "\u200E"},
+        {:decimal_character_alternative, <<0>>},
+        {:decimal_character_alternative, "–"},
+        {:decimal_character_alternative, "—"},
         {:decimal_character_alternative, true},
         {:decimal_character_alternative, :comma},
         {:allow_decimal_padding, 0},
@@ -72,6 +84,8 @@ defmodule Money.Input.FormatterOptionsTest do
         {:allow_decimal_padding, 1.5},
         {:allow_decimal_padding, "true"},
         {:allow_decimal_padding, nil},
+        {:allow_decimal_padding, 19},
+        {:allow_decimal_padding, 1_000_000_000},
         {:select_on_focus, "true"},
         {:select_on_focus, nil},
         {:select_on_focus, 1},
@@ -85,6 +99,12 @@ defmodule Money.Input.FormatterOptionsTest do
         {:wheel_step, Decimal.new("-1")},
         {:wheel_step, Decimal.new("NaN")},
         {:wheel_step, Decimal.new("Infinity")},
+        {:wheel_step, %Decimal{sign: 1, coef: 1, exp: 7000}},
+        {:wheel_step, %Decimal{sign: 1, coef: 1, exp: -7000}},
+        {:wheel_step, %Decimal{sign: 1, coef: 1, exp: 1_000_000_000}},
+        {:wheel_step, %Decimal{sign: 1, coef: Integer.pow(10, 7000), exp: 0}},
+        {:wheel_step, %Decimal{sign: 1, coef: Integer.pow(10, 6000), exp: 1000}},
+        {:up_down_step, Integer.pow(10, 7000)},
         {:up_down_step, %{}},
         {:empty_input_behavior, nil},
         {:empty_input_behavior, 0},
@@ -140,6 +160,18 @@ defmodule Money.Input.FormatterOptionsTest do
       end
     end
 
+    test "a step is accepted up to 6144 digits" do
+      step = Integer.pow(10, 6142)
+
+      assert {:ok, %{"wheelStep" => written}} = FormatterOptions.validate(wheel_step: step)
+      assert byte_size(written) == 6143
+
+      assert {:ok, %{"upDownStep" => written}} =
+               FormatterOptions.validate(up_down_step: %Decimal{sign: 1, coef: 1, exp: -6143})
+
+      assert byte_size(written) == 6145
+    end
+
     test "the first invalid entry is reported" do
       assert {:error, %FormatterOptionsError{option: :select_on_focus}} =
                FormatterOptions.validate(allow_decimal_padding: true, select_on_focus: "yes")
@@ -151,6 +183,17 @@ defmodule Money.Input.FormatterOptionsTest do
       for options <- [nil, [], %{}, [bogus: true], [select_on_focus: "yes"], "x", 42, [1]] do
         assert FormatterOptions.encode(options) == nil, inspect(options)
       end
+    end
+
+    test "a step too wide to write is left out, not raised" do
+      json =
+        FormatterOptions.encode(
+          wheel_step: %Decimal{sign: 1, coef: 1, exp: 7000},
+          up_down_step: %Decimal{sign: 1, coef: 1, exp: -7000},
+          select_on_focus: true
+        )
+
+      assert :json.decode(json) == %{"selectOnFocus" => true}
     end
 
     test "valid entries are kept and invalid ones left out" do
