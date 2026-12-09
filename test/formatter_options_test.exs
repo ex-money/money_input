@@ -77,6 +77,8 @@ defmodule Money.Input.FormatterOptionsTest do
         {:decimal_character_alternative, <<0>>},
         {:decimal_character_alternative, "–"},
         {:decimal_character_alternative, "—"},
+        {:decimal_character_alternative, "("},
+        {:decimal_character_alternative, ")"},
         {:decimal_character_alternative, true},
         {:decimal_character_alternative, :comma},
         {:allow_decimal_padding, 0},

@@ -33,6 +33,8 @@ def deps do
 end
 ```
 
+On OTP 26, also add `{:json_polyfill, "~> 0.2 or ~> 1.0"}`: [`json_polyfill`](https://hex.pm/packages/json_polyfill) provides the OTP 27 `:json` module that Localize and `:formatter_options` use. OTP 27 and later need no extra dependency.
+
 Every Phoenix and Ecto dependency is optional — the headless layer compiles without any of them, and each higher layer activates when its dependency is present.
 
 ## Quick start

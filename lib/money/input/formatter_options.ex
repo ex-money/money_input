@@ -22,10 +22,10 @@ defmodule Money.Input.FormatterOptions do
 
   * `:decimal_character_alternative` — a key that types the locale's
     decimal separator, as one punctuation mark or symbol, or `nil`
-    or `false` for none. Dashes and the `+` and `−` signs are not
-    accepted, nor are letters, digits, spaces and invisible
-    characters. The default is `","` where the decimal separator is
-    `"."`, and `"."` everywhere else.
+    or `false` for none. Dashes, parentheses and the `+` and `−`
+    signs are not accepted, nor are letters, digits, spaces and
+    invisible characters. The default is `","` where the decimal
+    separator is `"."`, and `"."` everywhere else.
 
   * `:allow_decimal_padding` — `true` pads the decimals to the
     currency's digits (`1` is shown as `1.00`), `false` does not,
@@ -138,7 +138,7 @@ defmodule Money.Input.FormatterOptions do
   @options %{
     decimal_character_alternative:
       {"decimalCharacterAlternative", :character,
-       "a punctuation mark or symbol that is not a dash or a sign, nil or false"},
+       "a punctuation mark or symbol that is not a dash, a sign or a parenthesis, nil or false"},
     allow_decimal_padding:
       {"allowDecimalPadding", :padding,
        "true, false, :floats or a positive integer no greater than #{@max_padding}"},
@@ -203,7 +203,7 @@ defmodule Money.Input.FormatterOptions do
       "Unknown formatter option :decimal_character"
 
   """
-  @spec validate(options()) :: {:ok, autonumeric_options()} | {:error, FormatterOptionsError.t()}
+  @spec validate(term()) :: {:ok, autonumeric_options()} | {:error, FormatterOptionsError.t()}
   def validate(options) do
     case entries(options) do
       {:ok, entries} -> Enum.reduce_while(entries, {:ok, %{}}, &accumulate_entry/2)
@@ -389,14 +389,14 @@ defmodule Money.Input.FormatterOptions do
   # One punctuation mark or symbol. AutoNumeric also splits pasted
   # text on the alternative, so a letter ("e" turns "1e5" into 15),
   # a digit, a space, a mark or an invisible character would change
-  # the amount, and a dash or sign would be read as a minus sign by
-  # the hook's paste handling. The patterns are written inline: a
-  # compiled regex cannot be stored in a module attribute on OTP 28
-  # and later.
+  # the amount, and a dash, a sign or a parenthesis would be read
+  # as a minus sign by the hook's paste handling. The patterns are
+  # written inline: a compiled regex cannot be stored in a module
+  # attribute on OTP 28 and later.
   defp character?(value) do
     String.valid?(value) and match?([_], String.codepoints(value)) and
       Regex.match?(~r/^[\p{P}\p{S}]$/u, value) and
-      not Regex.match?(~r/^[\p{Pd}+\x{2212}]$/u, value)
+      not Regex.match?(~r/^[\p{Pd}+\x{2212}()]$/u, value)
   end
 
   defp encode_entries([]) do

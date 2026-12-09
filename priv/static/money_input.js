@@ -156,7 +156,24 @@ function buildAutoNumericOptions(data, kind, amount) {
     onInvalidPaste: "clamp",
     digitalGroupSpacing: autoNumericGroupSpacing(data.grouping),
   };
-  return { ...opts, ...data.formatterOptions };
+  return { ...formatterDefaults(), ...opts, ...data.formatterOptions };
+}
+
+// AutoNumeric's `update()` merges what it is given into the
+// current settings, so a formatter option a patch takes away
+// would keep its old value. Every allow-listed option therefore
+// starts from AutoNumeric's own default.
+function formatterDefaults() {
+  const defaults =
+    (AutoNumericCtor &&
+      typeof AutoNumericCtor.getDefaultConfig === "function" &&
+      AutoNumericCtor.getDefaultConfig()) ||
+    {};
+  const options = {};
+  for (const name of FORMATTER_OPTIONS) {
+    if (name in defaults) options[name] = defaults[name];
+  }
+  return options;
 }
 
 function cssEscape(value) {
