@@ -12,6 +12,8 @@
 
 * A minus sign other than `-` (`−`, `–`, `—`) or parentheses pasted into a field AutoNumeric formats no longer lose the sign: `"−45"` and `"(45)"` paste as `-45`, in the locale's own minus sign.
 
+* A field that a patch moves from a locale with digits of its own to one AutoNumeric formats is formatted by AutoNumeric again, where it stayed a plain input. A field AutoNumeric refused is tried again when a patch changes its amount or options.
+
 ## [v0.3.4] — 2026-12-07
 
 ### Changed

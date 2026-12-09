@@ -164,20 +164,33 @@ function cssEscape(value) {
   return value.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
 }
 
+// Deliberately *no* submit-time canonicalisation. The form value
+// is the user's locale-formatted string as they see it on screen.
+// The server-side cast uses the locale option to parse it. This
+// keeps the wire format identical whether or not AutoNumeric is
+// loaded — no canonical-vs-locale-formatted ambiguity for the
+// server to puzzle out.
 function mountInput(hook, kind) {
   hook.input = hook.el.querySelector("input.money-input-field");
   if (!hook.input) return;
 
-  const data = readData(hook.el);
-  hook.data = data;
-
-  if (!AutoNumericCtor || !latinDigits(data)) {
-    usePlainInput(hook);
-    return;
-  }
-
   hook.kind = kind;
-  hook.options = buildAutoNumericOptions(data, kind, hook.input.dataset.amount);
+  hook.data = readData(hook.el);
+  if (kind === "money") watchCurrencyChange(hook);
+
+  if (AutoNumericCtor && latinDigits(hook.data)) {
+    startAutoNumeric(hook);
+  } else {
+    usePlainInput(hook);
+  }
+}
+
+// Start AutoNumeric on the field: when the hook mounts, and again
+// when a patch brings back a locale AutoNumeric can format after
+// the field was a plain input.
+function startAutoNumeric(hook) {
+  stopPlainInput(hook);
+  hook.options = buildAutoNumericOptions(hook.data, hook.kind, hook.input.dataset.amount);
 
   // Start from the plain amount the server renders in
   // `data-amount` ("1234.56"), not from the formatted text,
@@ -229,37 +242,30 @@ function mountInput(hook, kind) {
     // cannot parse the direction marks it carries in ar and he,
     // and blanks the field. Hand it the server's plain amount
     // once AutoNumeric has finished its own reset.
-    if (hook.input.form) {
+    if (hook.input.form && !hook.onReset) {
       hook.form = hook.input.form;
       hook.onReset = () => setTimeout(() => resetInput(hook), 0);
       hook.form.addEventListener("reset", hook.onReset);
     }
   }
+}
 
-  // Deliberately *no* submit-time canonicalisation. The form
-  // value is the user's locale-formatted string as they see it
-  // on screen. The server-side cast uses the locale option to
-  // parse it. This keeps the wire format identical whether or
-  // not AutoNumeric is loaded — no canonical-vs-locale-formatted
-  // ambiguity for the server to puzzle out.
-
-  if (kind === "money") {
-    // Listen for currency changes from a sibling picker so the
-    // input's precision can adapt mid-input.
-    hook.onCurrencyChange = (event) => {
-      const newCurrency = event.detail && event.detail.currency;
-      const newDigits = event.detail && event.detail.isoDigits;
-      if (newCurrency) hook.el.dataset.currency = newCurrency;
-      if (typeof newDigits === "number" && hook.an) {
-        hook.an.update({
-          decimalPlaces: newDigits,
-          decimalPlacesShownOnFocus: newDigits,
-          decimalPlacesShownOnBlur: newDigits,
-        });
-      }
-    };
-    hook.el.addEventListener("money-input:currency-change", hook.onCurrencyChange);
-  }
+// Listen for currency changes from a sibling picker so the input's
+// precision can adapt mid-input.
+function watchCurrencyChange(hook) {
+  hook.onCurrencyChange = (event) => {
+    const newCurrency = event.detail && event.detail.currency;
+    const newDigits = event.detail && event.detail.isoDigits;
+    if (newCurrency) hook.el.dataset.currency = newCurrency;
+    if (typeof newDigits === "number" && hook.an) {
+      hook.an.update({
+        decimalPlaces: newDigits,
+        decimalPlacesShownOnFocus: newDigits,
+        decimalPlacesShownOnBlur: newDigits,
+      });
+    }
+  };
+  hook.el.addEventListener("money-input:currency-change", hook.onCurrencyChange);
 }
 
 // LiveView rewrites the value of an unfocused input on every
@@ -269,15 +275,29 @@ function mountInput(hook, kind) {
 // or brings back an old amount. Re-read the locale data and the
 // server's amount after each patch and hand them to AutoNumeric.
 function syncInput(hook) {
-  if (!hook.an) return;
+  if (!hook.input) return;
 
   hook.data = readData(hook.el);
+  if (!AutoNumericCtor) return;
 
   // The patch switched to a locale with its own digits.
   if (!latinDigits(hook.data)) {
-    removeAutoNumeric(hook.an, hook.anForm);
-    hook.an = null;
-    usePlainInput(hook);
+    if (hook.an) {
+      removeAutoNumeric(hook.an, hook.anForm);
+      hook.an = null;
+      usePlainInput(hook);
+    }
+    return;
+  }
+
+  // A plain input in a locale AutoNumeric can format: the patch
+  // switched back from a locale with digits of its own, or brought
+  // options or an amount other than those AutoNumeric last
+  // rejected. Start it once the user has left the field, so their
+  // typing is not replaced.
+  if (!hook.an) {
+    const focused = document.activeElement === hook.input;
+    if (!focused && startKey(hook) !== hook.failedKey) startAutoNumeric(hook);
     return;
   }
 
@@ -401,8 +421,23 @@ function usePlainInput(hook) {
   hook.input.addEventListener("paste", hook.onPaste);
 }
 
+function stopPlainInput(hook) {
+  if (!hook.onPaste) return;
+  hook.input.removeEventListener("paste", hook.onPaste);
+  hook.onPaste = null;
+}
+
+// What AutoNumeric would be started with: its options and the
+// server's amount. A field AutoNumeric rejected is not started
+// again until a patch changes one of them.
+function startKey(hook) {
+  const amount = hook.input.dataset.amount;
+  return JSON.stringify([buildAutoNumericOptions(hook.data, hook.kind, amount), amount ?? null]);
+}
+
 function disableAutoNumeric(hook, error) {
   hook.an = null;
+  hook.failedKey = startKey(hook);
   console.warn(
     "MoneyInput: AutoNumeric rejected the options or amount for locale " +
       `${hook.data.locale}; live formatting is off for this field.`,
