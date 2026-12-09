@@ -100,6 +100,21 @@ And in your CSS:
 
 Without AutoNumeric loaded the inputs still work — only live formatting and cursor preservation are absent. The same plain input is used in locales with digits of their own, such as `fa`, `ar-SA` and `bn`, because AutoNumeric only writes Latin digits.
 
+### Formatter options
+
+The hook configures AutoNumeric from the locale and the currency. To change how the field behaves while the user types, pass `:formatter_options`, a map or keyword list of AutoNumeric options in snake_case:
+
+```elixir
+<.money_input
+  form={@form}
+  field={:price}
+  default_currency={:DKK}
+  formatter_options={%{decimal_character_alternative: nil, allow_decimal_padding: true}}
+/>
+```
+
+Here the `.` key no longer types the decimal separator in a locale that writes `1.234,50`, and `1` is shown as `1,00` when the field loses focus. The decimal and group separators, the grouping, the minus sign, the number of decimals and the bounds always come from the locale, the currency and `:min` / `:max`, so the server reads the amount back as it wrote it. [`Money.Input.FormatterOptions`](https://hexdocs.pm/ex_money_input/Money.Input.FormatterOptions.html) lists the options; an unknown option or an invalid value is left out, and `Money.Input.FormatterOptions.validate/1` says why.
+
 ## Headless API
 
 Three focused modules that need neither Phoenix nor Ecto. Parsing and formatting use `Money` and `Localize.Number` directly.

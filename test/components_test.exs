@@ -280,6 +280,62 @@ defmodule Money.Input.ComponentsTest do
         refute amount_input(html) =~ "data-amount", "value=#{inspect(value)}"
       end
     end
+
+    test "renders no data-formatter-options without :formatter_options" do
+      html =
+        render_component(&Components.money_input/1, money_assigns(:price, default_currency: :USD))
+
+      refute html =~ "data-formatter-options"
+    end
+
+    test "renders :formatter_options as AutoNumeric's options" do
+      for options <- [
+            [decimal_character_alternative: nil, allow_decimal_padding: true],
+            %{decimal_character_alternative: false, allow_decimal_padding: true}
+          ] do
+        html =
+          render_component(
+            &Components.money_input/1,
+            money_assigns(:price,
+              default_currency: :DKK,
+              locale: "da",
+              formatter_options: options
+            )
+          )
+
+        assert formatter_options(html) == %{
+                 "allowDecimalPadding" => true,
+                 "decimalCharacterAlternative" => :null
+               }
+
+        # The locale's separators are unchanged.
+        assert html =~ ~s(data-decimal=",")
+        assert html =~ ~s(data-group=".")
+      end
+    end
+
+    test "renders only the valid :formatter_options entries" do
+      html =
+        render_component(
+          &Components.money_input/1,
+          money_assigns(:price,
+            default_currency: :USD,
+            formatter_options: [
+              decimal_character: ",",
+              select_on_focus: "yes",
+              caret_position_on_focus: :end,
+              decimal_character_alternative: ~s(")
+            ]
+          )
+        )
+
+      assert formatter_options(html) == %{
+               "caretPositionOnFocus" => "end",
+               "decimalCharacterAlternative" => ~s(")
+             }
+
+      assert html =~ ~s(data-decimal=".")
+    end
   end
 
   describe "locale handling" do
@@ -462,6 +518,19 @@ defmodule Money.Input.ComponentsTest do
   defp amount_input(html) do
     [input] = Regex.run(~r/<input[^>]*money-input-field[^>]*>/, html)
     input
+  end
+
+  # The decoded JSON of the wrapper's `data-formatter-options`.
+  defp formatter_options(html) do
+    [_, escaped] = Regex.run(~r/data-formatter-options="([^"]*)"/, html)
+
+    escaped
+    |> String.replace("&quot;", ~s("))
+    |> String.replace("&#39;", "'")
+    |> String.replace("&lt;", "<")
+    |> String.replace("&gt;", ">")
+    |> String.replace("&amp;", "&")
+    |> :json.decode()
   end
 
   defp money_assigns(field, overrides) do

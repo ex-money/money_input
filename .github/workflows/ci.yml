@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Weekly, so a new release of a dependency that breaks the library
+  # fails the dependencies job below between pushes.
+  schedule:
+    - cron: "0 6 * * 1"
 
 env:
   MIX_ENV: test
@@ -126,3 +130,39 @@ jobs:
         env:
           MIX_ENV: release
         run: mix docs --warnings-as-errors
+
+  # The matrix runs the committed lock. A consumer resolves the newest
+  # versions the requirements allow, so this job unlocks every
+  # dependency and runs the suite against the latest, on the lint row's
+  # toolchain. No dependency cache: it would hold the locked versions.
+  dependencies:
+    name: "Dependencies: latest"
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - elixir: "1.20.5-otp-29"
+            otp: "29.1.3"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
+
+      - name: Resolve dependencies afresh
+        run: |
+          mix deps.unlock --all
+          mix deps.get
+
+      - name: Compile (warnings as errors)
+        run: mix compile --warnings-as-errors
+
+      - name: Run tests
+        run: mix test

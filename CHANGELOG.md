@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.4.0] — Unreleased
+
+### Added
+
+* `<.money_input formatter_options={...}>` sets AutoNumeric options such as `:decimal_character_alternative` and `:allow_decimal_padding`, which the hook no longer always overrides. `Money.Input.FormatterOptions.validate/1` checks them; the locale's separators, grouping, minus sign and decimals cannot be overridden.
+
 ## [v0.3.4] — 2026-12-07
 
 ### Changed

@@ -126,6 +126,8 @@ Data attributes for state-driven styling:
 
 * `data-amount` — on the `<input>`: the plain decimal amount (`"1234.50"`) the JS hook starts AutoNumeric from. Absent when the field is empty.
 
+* `data-formatter-options` — the valid `:formatter_options` as a JSON object of AutoNumeric options, which the JS hook applies over its own. Absent without `:formatter_options`.
+
 Focus ring: `.money-input-wrapper:focus-within` paints the border + outline. If you replace the rule, use `:focus-within` (not `:focus`) so the visual ring reacts to focus on the *child* input.
 
 ---

@@ -93,6 +93,11 @@ if Code.ensure_loaded?(Phoenix.Component) and
       field, and `currency_picker/1` renders no hidden input
       unless it has a `:name`.
 
+    * **An unknown or invalid `:formatter_options` entry** — it is
+      left out of `data-formatter-options`, and the hook uses its
+      own setting for it. Options that are not a map or a keyword
+      list are left out altogether.
+
     """
 
     use Phoenix.Component
@@ -100,6 +105,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
 
     alias Money.Input.Components.Flags
     alias Money.Input.Currency
+    alias Money.Input.FormatterOptions
 
     @default_recents_limit 5
     @default_field_name "money"
@@ -135,6 +141,16 @@ if Code.ensure_loaded?(Phoenix.Component) and
       With the picker on it pre-selects the trigger and acts as
       the fallback when the form value is blank.
 
+    * `:formatter_options` — a map or keyword list of settings for
+      the AutoNumeric formatter in the JS hook, such as
+      `%{decimal_character_alternative: nil, allow_decimal_padding: true}`.
+      They change how the field behaves while the user types, never
+      the separators, grouping, minus sign, decimals or bounds,
+      which come from the locale, the currency and `:min` / `:max`.
+      `Money.Input.FormatterOptions` lists the options. An unknown
+      option or an invalid value is left out; check them with
+      `Money.Input.FormatterOptions.validate/1`.
+
     ### Examples
 
         <.money_input form={@form} field={:price} default_currency={:USD} />
@@ -145,6 +161,13 @@ if Code.ensure_loaded?(Phoenix.Component) and
           default_currency={:USD}
           currency_picker={true}
           preferred_currencies={[:USD, :EUR, :GBP]}
+        />
+
+        <.money_input
+          form={@form}
+          field={:price}
+          default_currency={:USD}
+          formatter_options={%{decimal_character_alternative: nil, allow_decimal_padding: true}}
         />
 
     """
@@ -177,6 +200,13 @@ if Code.ensure_loaded?(Phoenix.Component) and
     attr(:symbol_position, :atom, default: :auto, values: @symbol_positions)
     attr(:symbol_kind, :atom, default: :symbol, values: [:symbol, :iso, :narrow, :none])
     attr(:js, :boolean, default: true)
+
+    attr(:formatter_options, :any,
+      default: nil,
+      doc:
+        "A map or keyword list of AutoNumeric settings, listed in `Money.Input.FormatterOptions`. Invalid entries are left out."
+    )
+
     attr(:class, :string, default: nil)
     attr(:input_class, :string, default: nil)
     attr(:symbol_class, :string, default: nil)
@@ -211,6 +241,7 @@ if Code.ensure_loaded?(Phoenix.Component) and
         data-symbol-position={@symbol_position}
         data-min={value_attr(@min)}
         data-max={value_attr(@max)}
+        data-formatter-options={FormatterOptions.encode(@formatter_options)}
         phx-hook={@js && "MoneyInput"}
         id={"#{@amount_id}-wrapper"}
       >

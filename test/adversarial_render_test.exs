@@ -304,6 +304,28 @@ defmodule Money.Input.AdversarialRenderTest do
       refute picker_html =~ ~s(type="hidden")
     end
 
+    test ":formatter_options that are not options, or have no valid entry, are dropped" do
+      for options <- [
+            "decimal_character_alternative",
+            :allow_decimal_padding,
+            42,
+            {:a, 1},
+            [1, 2],
+            [{"select_on_focus", true}],
+            %{"select_on_focus" => true},
+            ~D[2026-12-09],
+            [decimal_character: ","],
+            [decimal_places: 9, minimum_value: "0"],
+            [select_on_focus: "yes", allow_decimal_padding: -1],
+            %{decimal_character_alternative: "5"}
+          ] do
+        html = render(:money_input, formatter_options: options)
+
+        assert html =~ ~s(data-money-input="money"), "formatter_options=#{inspect(options)}"
+        refute html =~ "data-formatter-options", "formatter_options=#{inspect(options)}"
+      end
+    end
+
     test "money_input/1 without a form names its inputs from :field" do
       for form <- [nil, %{}, "form", 42] do
         html = render(:money_input, form: form, field: :price)

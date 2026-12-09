@@ -47,7 +47,48 @@ function readData(el) {
     max: d.max || null,
     currency: d.currency || null,
     symbolPosition: d.symbolPosition || "prefix",
+    formatterOptions: readFormatterOptions(d.formatterOptions),
   };
+}
+
+// The AutoNumeric options a caller may set with the component's
+// `:formatter_options` attribute, which the server validates and
+// renders as `data-formatter-options`. Everything else AutoNumeric
+// is given (separators, grouping, minus sign, decimals, bounds)
+// comes from the locale and the currency, so that the server reads
+// back the amount the field writes. Any other key is ignored.
+const FORMATTER_OPTIONS = new Set([
+  "decimalCharacterAlternative",
+  "allowDecimalPadding",
+  "alwaysAllowDecimalCharacter",
+  "caretPositionOnFocus",
+  "selectOnFocus",
+  "selectNumberOnly",
+  "modifyValueOnWheel",
+  "wheelStep",
+  "modifyValueOnUpDownArrow",
+  "upDownStep",
+  "emptyInputBehavior",
+  "leadingZero",
+  "onInvalidPaste",
+  "showOnlyNumbersOnFocus",
+  "showWarnings",
+]);
+
+function readFormatterOptions(json) {
+  if (!json) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(json);
+  } catch (_) {
+    return {};
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  const options = {};
+  for (const [name, value] of Object.entries(parsed)) {
+    if (FORMATTER_OPTIONS.has(name)) options[name] = value;
+  }
+  return options;
 }
 
 // AutoNumeric takes a minus sign of exactly one character. CLDR
@@ -115,7 +156,7 @@ function buildAutoNumericOptions(data, kind, amount) {
     onInvalidPaste: "clamp",
     digitalGroupSpacing: autoNumericGroupSpacing(data.grouping),
   };
-  return opts;
+  return { ...opts, ...data.formatterOptions };
 }
 
 function cssEscape(value) {

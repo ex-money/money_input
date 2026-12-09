@@ -100,7 +100,7 @@ defmodule MoneyInput.MixProject do
 
   defp groups_for_modules do
     [
-      Components: ~r/^Money\.Input\.Components(\.|$)/,
+      Components: [~r/^Money\.Input\.Components(\.|$)/, Money.Input.FormatterOptions],
       "Headless API": [
         Money.Input.Cast,
         Money.Input.Validator,
@@ -108,6 +108,7 @@ defmodule MoneyInput.MixProject do
         Money.Input.Changeset
       ],
       Exceptions: [
+        Money.Input.FormatterOptionsError,
         Money.Input.NoNumberSymbolsError,
         Money.Input.ValidationError
       ],
