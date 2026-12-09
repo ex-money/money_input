@@ -143,8 +143,9 @@ if Code.ensure_loaded?(Phoenix.Component) and
 
     * `:formatter_options` — a map or keyword list of settings for
       the AutoNumeric formatter in the JS hook, such as
-      `%{decimal_character_alternative: nil, allow_decimal_padding: true}`.
-      They change how the field behaves while the user types, never
+      `%{decimal_character_alternative: nil, allow_decimal_padding: true}`,
+      or `[show_warnings: false]` to turn off AutoNumeric's console
+      warnings. They change how the field behaves while the user types, never
       the separators, grouping, minus sign, decimals or bounds,
       which come from the locale, the currency and `:min` / `:max`.
       `Money.Input.FormatterOptions` lists the options. An unknown

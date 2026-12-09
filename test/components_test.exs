@@ -314,6 +314,16 @@ defmodule Money.Input.ComponentsTest do
       end
     end
 
+    test "renders show_warnings: false as AutoNumeric's showWarnings for the hook" do
+      html =
+        render_component(
+          &Components.money_input/1,
+          money_assigns(:price, default_currency: :USD, formatter_options: [show_warnings: false])
+        )
+
+      assert formatter_options(html) == %{"showWarnings" => false}
+    end
+
     test "renders only the valid :formatter_options entries" do
       html =
         render_component(

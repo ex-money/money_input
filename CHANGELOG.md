@@ -6,6 +6,10 @@
 
 * `<.money_input formatter_options={...}>` sets AutoNumeric options such as `:decimal_character_alternative` and `:allow_decimal_padding`, which the hook no longer always overrides. `Money.Input.FormatterOptions.validate/1` checks them; the locale's separators, grouping, minus sign and decimals cannot be overridden.
 
+### Fixed
+
+* A field AutoNumeric formats can now be removed, or switched to a locale with digits of its own, after LiveView has patched its form; before, AutoNumeric threw and stayed attached, and the next field added a second pair of form handlers.
+
 ## [v0.3.4] — 2026-12-07
 
 ### Changed

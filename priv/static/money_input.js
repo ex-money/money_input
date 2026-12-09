@@ -194,8 +194,14 @@ function mountInput(hook, kind) {
   const serverValue = hook.input.value;
   if (amount !== undefined) hook.input.value = "";
 
+  // `input.form` is null by the time LiveView calls `destroyed()`,
+  // so keep the form for the removal.
+  hook.anForm = hook.input.form;
+  markFormForStart(hook.anForm);
+
   try {
     hook.an = new AutoNumericCtor(hook.input, hook.options);
+    rememberFormHandler(hook.anForm);
     if (amount !== undefined) hook.an.set(amount);
   } catch (error) {
     // AutoNumeric throws on separators it cannot display, such
@@ -203,7 +209,7 @@ function mountInput(hook, kind) {
     // amount outside `data-min` / `data-max` (±10 trillion when
     // neither is given). Keep the server's text and fall back to
     // the plain input: a blank field would submit no amount.
-    if (hook.an) hook.an.remove();
+    if (hook.an) removeAutoNumeric(hook.an, hook.anForm);
     hook.input.value = serverValue;
     restoreValueAttribute(hook.input, valueAttribute);
     disableAutoNumeric(hook, error);
@@ -267,7 +273,7 @@ function syncInput(hook) {
 
   // The patch switched to a locale with its own digits.
   if (!latinDigits(hook.data)) {
-    hook.an.remove();
+    removeAutoNumeric(hook.an, hook.anForm);
     hook.an = null;
     usePlainInput(hook);
     return;
@@ -324,9 +330,64 @@ function restoreValueAttribute(input, valueAttribute) {
 // in the field, and fall back to the plain input.
 function failInput(hook, error) {
   const value = hook.input.value;
-  hook.an.remove();
+  removeAutoNumeric(hook.an, hook.anForm);
   hook.input.value = value;
   disableAutoNumeric(hook, error);
+}
+
+// ── AutoNumeric's form marks ──────────────────────────────────
+//
+// AutoNumeric counts its fields on the parent <form> in
+// `data-an-count` and names the form's submit and reset handlers in
+// `data-an-form-handler`. The server renders neither, so a LiveView
+// patch of the form removes both. AutoNumeric's `remove()` then
+// throws ("The AutoNumeric object count on the form is incoherent")
+// and leaves the field half torn down, and the next field to start
+// attaches a second pair of form handlers. The hook therefore keeps
+// one pair of handlers per form for the form's lifetime: it puts the
+// marks back before each start, so AutoNumeric counts the field
+// instead of attaching new handlers, and before each removal, with
+// a count that keeps the handlers in place.
+const formHandlerNames = new WeakMap();
+
+function rememberFormHandler(form) {
+  if (form && form.dataset.anFormHandler) {
+    formHandlerNames.set(form, form.dataset.anFormHandler);
+  }
+}
+
+function knownFormHandler(form) {
+  const name = formHandlerNames.get(form);
+  const handlers = window.aNFormHandlerMap;
+  if (name === undefined || !handlers || !handlers.has(name)) return null;
+  return name;
+}
+
+function markFormForStart(form) {
+  if (!form) return;
+  const name = knownFormHandler(form);
+  if (name === null) {
+    form.removeAttribute("data-an-count");
+    form.removeAttribute("data-an-form-handler");
+    return;
+  }
+  const count = Number(form.dataset.anCount) || 0;
+  form.dataset.anFormHandler = name;
+  form.dataset.anCount = String(Math.max(1, count));
+}
+
+function removeAutoNumeric(an, form) {
+  const name = form ? knownFormHandler(form) : null;
+  if (name !== null) {
+    const count = Number(form.dataset.anCount) || 0;
+    form.dataset.anFormHandler = name;
+    form.dataset.anCount = String(Math.max(2, count));
+  }
+  try {
+    an.remove();
+  } catch (error) {
+    console.warn("MoneyInput: AutoNumeric did not detach cleanly.", error);
+  }
 }
 
 // Without AutoNumeric the form still submits and the server-side
@@ -360,7 +421,7 @@ function resetInput(hook) {
 }
 
 function destroyInput(hook) {
-  if (hook.an) hook.an.remove();
+  if (hook.an) removeAutoNumeric(hook.an, hook.anForm);
   if (hook.onPaste) hook.input.removeEventListener("paste", hook.onPaste);
   if (hook.onReset) hook.form.removeEventListener("reset", hook.onReset);
   if (hook.onCurrencyChange)

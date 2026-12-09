@@ -74,8 +74,15 @@ defmodule Money.Input.FormatterOptions do
     separators while the field has focus. The default is
     AutoNumeric's.
 
-  * `:show_warnings` — `false` turns off AutoNumeric's console
-    warnings. The default is AutoNumeric's.
+  * `:show_warnings` — `false` turns off the warnings AutoNumeric
+    writes to the browser console about its settings. AutoNumeric
+    4.10 writes one each time a field starts while decimal padding
+    is off, the hook's default ("Setting 'allowDecimalPadding' to
+    [false] will override the current 'decimalPlaces*' settings"),
+    so `show_warnings: false` keeps the console quiet in
+    production. The hook's own warnings, such as a locale
+    AutoNumeric cannot format, are still written. The default is
+    `true`, as in AutoNumeric.
 
   If AutoNumeric still refuses a combination of options, the hook
   logs a console warning and the field works as a plain input, as
