@@ -216,6 +216,8 @@ function mountInput(hook, kind) {
     return;
   }
 
+  watchAutoNumericPaste(hook);
+
   if (amount !== undefined) {
     // AutoNumeric copied the emptied value into the `value`
     // attribute. Put the server's text back: a form reset
@@ -422,6 +424,8 @@ function resetInput(hook) {
 
 function destroyInput(hook) {
   if (hook.an) removeAutoNumeric(hook.an, hook.anForm);
+  if (hook.onAutoNumericPaste)
+    hook.input.removeEventListener("paste", hook.onAutoNumericPaste, true);
   if (hook.onPaste) hook.input.removeEventListener("paste", hook.onPaste);
   if (hook.onReset) hook.form.removeEventListener("reset", hook.onReset);
   if (hook.onCurrencyChange)
@@ -429,6 +433,43 @@ function destroyInput(hook) {
       "money-input:currency-change",
       hook.onCurrencyChange,
     );
+}
+
+// AutoNumeric drops a minus sign it does not use and reads an
+// amount in parentheses as positive, so "\u221245", "\u201345" and
+// "(45)" would paste as 45 or not at all. Text for AutoNumeric has
+// every minus sign a user may paste, and the parentheses, written as
+// the field's own minus. Rewriting text this function wrote changes
+// nothing.
+function forAutoNumeric(text, minus) {
+  return text
+    .trim()
+    .replace(/[-\u2212\u2013\u2014]/g, minus)
+    .replace(/^\(\s*(.*?)\s*\)$/, minus + "$1");
+}
+
+// A capture listener runs before AutoNumeric's own, and hands the
+// cleaned text to AutoNumeric as a new paste event, which it reads
+// as it reads any paste (and which passes through here unchanged).
+// Once AutoNumeric is gone the field is a plain input, and
+// `paste_sanitize` cleans the paste instead.
+function watchAutoNumericPaste(hook) {
+  if (hook.onAutoNumericPaste) return;
+  hook.onAutoNumericPaste = (event) => {
+    if (!hook.an || typeof DataTransfer !== "function") return;
+    const text = (event.clipboardData || window.clipboardData)?.getData("text");
+    if (!text) return;
+    const cleaned = forAutoNumeric(text, autoNumericMinus(hook.data.minus));
+    if (cleaned === text) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const data = new DataTransfer();
+    data.setData("text/plain", cleaned);
+    hook.input.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  };
+  hook.input.addEventListener("paste", hook.onAutoNumericPaste, true);
 }
 
 // Clean a paste into the plain input (no AutoNumeric, a locale

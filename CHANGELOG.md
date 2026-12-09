@@ -10,6 +10,8 @@
 
 * A field AutoNumeric formats can now be removed, or switched to a locale with digits of its own, after LiveView has patched its form; before, AutoNumeric threw and stayed attached, and the next field added a second pair of form handlers.
 
+* A minus sign other than `-` (`−`, `–`, `—`) or parentheses pasted into a field AutoNumeric formats no longer lose the sign: `"−45"` and `"(45)"` paste as `-45`, in the locale's own minus sign.
+
 ## [v0.3.4] — 2026-12-07
 
 ### Changed
