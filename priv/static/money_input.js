@@ -515,6 +515,30 @@ function forAutoNumeric(text, minus) {
     .replace(/^\(\s*(.*?)\s*\)$/, minus + "$1");
 }
 
+// AutoNumeric drops its decimal alternative from a paste, though it
+// reads it as the decimal separator when it is typed, so "12.5"
+// pasted into a field that writes "12,5" became 125. Text with one
+// alternative and no decimal separator has it as the decimal
+// separator; in any other text it is grouping, and is dropped.
+function withDecimalAlternative(text, decimal, alternative) {
+  if (!alternative || alternative === decimal) return text;
+  const parts = text.split(alternative);
+  if (parts.length === 1) return text;
+  if (parts.length === 2 && !text.includes(decimal)) return parts.join(decimal);
+  return parts.join("");
+}
+
+// The pasted text as AutoNumeric is given it. Cleaning text this
+// function wrote changes nothing.
+function pastedForAutoNumeric(hook, text) {
+  const settings = hook.an.getSettings();
+  return withDecimalAlternative(
+    forAutoNumeric(text, autoNumericMinus(hook.data.minus)),
+    settings.decimalCharacter,
+    settings.decimalCharacterAlternative,
+  );
+}
+
 // A capture listener runs before AutoNumeric's own, and hands the
 // cleaned text to AutoNumeric as a new paste event, which it reads
 // as it reads any paste (and which passes through here unchanged).
@@ -526,7 +550,7 @@ function watchAutoNumericPaste(hook) {
     if (!hook.an || typeof DataTransfer !== "function") return;
     const text = (event.clipboardData || window.clipboardData)?.getData("text");
     if (!text) return;
-    const cleaned = forAutoNumeric(text, autoNumericMinus(hook.data.minus));
+    const cleaned = pastedForAutoNumeric(hook, text);
     if (cleaned === text) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -555,7 +579,7 @@ function pasteAutoNumericMissed(hook, event) {
   const text = event.dataTransfer?.getData("text/plain") || event.data || "";
   if (!text) return;
   event.preventDefault();
-  const cleaned = forAutoNumeric(text, autoNumericMinus(hook.data.minus));
+  const cleaned = pastedForAutoNumeric(hook, text);
   if (typeof DataTransfer === "function") {
     const data = new DataTransfer();
     data.setData("text/plain", cleaned);

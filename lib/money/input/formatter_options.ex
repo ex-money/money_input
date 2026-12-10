@@ -28,7 +28,9 @@ defmodule Money.Input.FormatterOptions do
     separator is `"."`, and `"."` everywhere else, unless that
     character is the locale's group separator: in `en` and `de`
     there is none, so a typed `1,000` or `1.000` is a thousand. An
-    alternative equal to the group separator is ignored.
+    alternative equal to the group separator is ignored. In pasted
+    text the alternative is the decimal separator too, unless the
+    text also has the decimal separator, where it is grouping.
 
   * `:allow_decimal_padding` — `true` pads the decimals to the
     currency's digits (`1` is shown as `1.00`), `false` does not,
