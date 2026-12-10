@@ -1,7 +1,7 @@
 # Status
 
-**Status:** active, 2026-12-09
+**Status:** active, 2026-12-10
 
-**Blocked on:** a `localize_number_inputs` release with `:formatter_options`, expected 2026-12
+**Blocked on:** localize_number_inputs >= 0.4.0
 
 `ex_money_input` is a published library under active development.
