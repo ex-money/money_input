@@ -14,7 +14,7 @@
 
 * A field AutoNumeric formats can now be removed, or switched to a locale with digits of its own, after LiveView has patched its form; before, AutoNumeric threw and stayed attached, and the next field added a second pair of form handlers.
 
-* A minus sign other than `-` (`−`, `–`, `—`) or parentheses pasted into a field AutoNumeric formats no longer lose the sign: `"−45"` and `"(45)"` paste as `-45`, in the locale's own minus sign.
+* A minus sign other than `-` (`−`, `–`, `—`, `﹣`, `－`), a minus after the amount, or parentheses pasted into a field AutoNumeric formats no longer lose the sign: `"−45"`, `"45-"` and `"(45)"` paste as `-45`, in the locale's own minus sign.
 
 * A field that a patch moves from a locale with digits of its own to one AutoNumeric formats is formatted by AutoNumeric again, where it stayed a plain input. A field AutoNumeric refused is tried again when a patch changes its amount or options.
 

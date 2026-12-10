@@ -98,6 +98,10 @@ function readFormatterOptions(json) {
 // other than one character is left.
 const DIRECTION_MARKS = /[‎‏؜]/g;
 
+// Every minus sign a user may paste: hyphen-minus, minus, en and em
+// dashes, and the small and fullwidth hyphen-minus of East Asian text.
+const MINUS_SIGNS = /[-\u2212\u2013\u2014\ufe63\uff0d]/g;
+
 function autoNumericMinus(minus) {
   const bare = (minus || "-").replace(DIRECTION_MARKS, "");
   return [...bare].length === 1 ? bare : "-";
@@ -502,17 +506,22 @@ function destroyInput(hook) {
     );
 }
 
-// AutoNumeric drops a minus sign it does not use and reads an
-// amount in parentheses as positive, so "\u221245", "\u201345" and
-// "(45)" would paste as 45 or not at all. Text for AutoNumeric has
-// every minus sign a user may paste, and the parentheses, written as
-// the field's own minus. Rewriting text this function wrote changes
-// nothing.
+// AutoNumeric drops a minus sign it does not use, reads an amount in
+// parentheses as positive and ignores a minus after the amount, so
+// "\u221245", "\u201345", "\uff0d45", "(45)" and "45-" would paste as
+// 45 or not at all. Text for AutoNumeric has every minus sign a user
+// may paste, and the parentheses, written as the field's own minus
+// in front of the amount. Direction marks, which AutoNumeric drops
+// anyway, go first so that a trailing minus is found. Rewriting text
+// this function wrote changes nothing.
 function forAutoNumeric(text, minus) {
-  return text
+  const signed = text
+    .replace(DIRECTION_MARKS, "")
     .trim()
-    .replace(/[-\u2212\u2013\u2014]/g, minus)
+    .replace(MINUS_SIGNS, minus)
     .replace(/^\(\s*(.*?)\s*\)$/, minus + "$1");
+  if (signed.startsWith(minus) || !signed.endsWith(minus)) return signed;
+  return minus + signed.slice(0, -minus.length).trim();
 }
 
 // AutoNumeric drops its decimal alternative from a paste, though it
