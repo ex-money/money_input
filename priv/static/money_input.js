@@ -43,8 +43,6 @@ function readData(el) {
     integer: d.integer === "true",
     decimals: num(d.decimals),
     isoDigits: num(d.isoDigits),
-    min: d.min || null,
-    max: d.max || null,
     currency: d.currency || null,
     symbolPosition: d.symbolPosition || "prefix",
     formatterOptions: readFormatterOptions(d.formatterOptions),
@@ -75,6 +73,10 @@ const FORMATTER_OPTIONS = new Set([
   "showWarnings",
 ]);
 
+// The `emptyInputBehavior` values that show one of AutoNumeric's
+// bounds.
+const BOUND_BEHAVIORS = new Set(["min", "max"]);
+
 function readFormatterOptions(json) {
   if (!json) return {};
   let parsed;
@@ -88,6 +90,9 @@ function readFormatterOptions(json) {
   for (const [name, value] of Object.entries(parsed)) {
     if (FORMATTER_OPTIONS.has(name)) options[name] = value;
   }
+  // AutoNumeric's bounds are not the field's (see
+  // `buildAutoNumericOptions`), so an empty field may not show them.
+  if (BOUND_BEHAVIORS.has(options.emptyInputBehavior)) delete options.emptyInputBehavior;
   return options;
 }
 
@@ -167,8 +172,16 @@ function buildAutoNumericOptions(data, kind, amount) {
     currencySymbol: "",
     selectOnFocus: false,
     modifyValueOnWheel: false,
-    minimumValue: data.min ?? "-10000000000000",
-    maximumValue: data.max ?? "10000000000000",
+    // The bounds are the server's to check, as in a plain input:
+    // AutoNumeric refused a keystroke whose amount on the way was out
+    // of range (typing 25 with `min` 18 left the field empty), cut
+    // 150 to 15 under `max` 100 and an amount to 13 digits under its
+    // default bound, and dropped a typed minus sign whenever the
+    // minimum was not negative. It is given bounds it ignores, the
+    // minimum negative.
+    minimumValue: "-10000000000000",
+    maximumValue: "10000000000000",
+    overrideMinMaxLimits: "ignore",
     onInvalidPaste: "clamp",
     digitalGroupSpacing: autoNumericGroupSpacing(data.grouping),
   };
@@ -256,10 +269,9 @@ function startAutoNumeric(hook) {
     if (amount !== undefined) hook.an.set(amount);
   } catch (error) {
     // AutoNumeric throws on separators it cannot display, such
-    // as the nqo, gez and ff-Adlm group separators, and on an
-    // amount outside `data-min` / `data-max` (±10 trillion when
-    // neither is given). Keep the server's text and fall back to
-    // the plain input: a blank field would submit no amount.
+    // as the nqo, gez and ff-Adlm group separators. Keep the
+    // server's text and fall back to the plain input: a blank
+    // field would submit no amount.
     if (hook.an) removeAutoNumeric(hook.an, hook.anForm);
     hook.input.value = serverValue;
     restoreValueAttribute(hook.input, valueAttribute);
@@ -379,8 +391,8 @@ function syncInput(hook) {
   try {
     hook.an.set(target);
   } catch (error) {
-    // The server sent an amount outside `data-min` / `data-max`.
-    // Leave LiveView's value.
+    // AutoNumeric refused the server's amount. Leave LiveView's
+    // value.
     failInput(hook, error);
   }
 }
@@ -685,8 +697,7 @@ function fitPastedDecimals(hook, text) {
 // the selection. Like AutoNumeric's own paste, it keeps the digits,
 // the decimal and group separators and the minus sign, dropping a
 // currency symbol or code, and reads the rest in the field's
-// settings. Text that leaves no amount, or one outside the field's
-// bounds, leaves the field as it was, as AutoNumeric leaves a paste
+// settings. Text that leaves no amount leaves the field as it was, as AutoNumeric leaves a paste
 // it refuses. (`unformat` returns NaN for some text it cannot
 // read, and passes other text, such as "4-5", through unchanged.)
 function setPastedAmount(hook, text) {

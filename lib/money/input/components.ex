@@ -146,8 +146,8 @@ if Code.ensure_loaded?(Phoenix.Component) and
       `%{decimal_character_alternative: nil, allow_decimal_padding: true}`,
       or `[show_warnings: false]` to turn off AutoNumeric's console
       warnings. They change how the field behaves while the user types, never
-      the separators, grouping, minus sign, decimals or bounds,
-      which come from the locale, the currency and `:min` / `:max`.
+      the separators, grouping, minus sign or decimals, which come
+      from the locale and the currency.
       `Money.Input.FormatterOptions` lists the options. An unknown
       option or an invalid value is left out; check them with
       `Money.Input.FormatterOptions.validate/1`.
@@ -194,8 +194,18 @@ if Code.ensure_loaded?(Phoenix.Component) and
 
     attr(:currency_field, :atom, default: nil)
 
-    attr(:min, :any, default: nil)
-    attr(:max, :any, default: nil)
+    attr(:min, :any,
+      default: nil,
+      doc:
+        "The least amount, rendered as `data-min`. The field lets the user type an amount below it, as `2` on the way to `25` with `min={18}`, and never changes it; pass the same bound to `Money.Input.Changeset.validate_money/3` to report it."
+    )
+
+    attr(:max, :any,
+      default: nil,
+      doc:
+        "The greatest amount, rendered as `data-max`. The field lets the user type an amount above it and never changes it; pass the same bound to `Money.Input.Changeset.validate_money/3` to report it."
+    )
+
     attr(:align, :atom, default: :right, values: [:left, :right, :center])
     attr(:placeholder, :string, default: nil)
     attr(:symbol_position, :atom, default: :auto, values: @symbol_positions)
@@ -1014,8 +1024,8 @@ if Code.ensure_loaded?(Phoenix.Component) and
       |> Enum.uniq()
     end
 
-    # `:min` / `:max` as the plain number AutoNumeric takes for
-    # its bounds. The component is render-path code, so a value
+    # `:min` / `:max` as a plain number for `data-min` /
+    # `data-max`. The component is render-path code, so a value
     # that is not a number (`min={%{}}`, a list, an atom) drops
     # the attribute rather than crashing the page.
     defp value_attr(value) when is_binary(value) or is_number(value) do

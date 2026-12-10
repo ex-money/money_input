@@ -96,7 +96,7 @@ renders as (prefix-symbol locales, e.g. `en`):
 </div>
 ```
 
-`data-min` and `data-max` appear on the wrapper when `:min` and `:max` are set.
+`data-min` and `data-max` appear on the wrapper when `:min` and `:max` are set. The hook does not enforce them; `Money.Input.Validator` reports an amount outside them.
 
 For suffix-symbol locales (e.g. `fr`, `de`), the `<span class="money-input-symbol">` appears after the input. The CSS handles the border-side flip — see §6.
 

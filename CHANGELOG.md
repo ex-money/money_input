@@ -14,6 +14,8 @@
 
 * A paste into a field AutoNumeric formats is no longer rounded to the currency's digits (`1.239` in USD was 1.24, `12.5` in JPY 13); nor is the amount when a later patch or a currency change narrows the field's digits.
 
+* The hook no longer has AutoNumeric enforce `:min` and `:max`, which cut 150 to 15 under `max={100}`, dropped a minus sign when `:min` was not negative, stopped at 13 digits, and made a field whose amount was outside them a plain input. The validator reports an amount outside them.
+
 * A field AutoNumeric formats can now be removed, or switched to a locale with digits of its own, after LiveView has patched its form; before, AutoNumeric threw and stayed attached, and the next field added a second pair of form handlers.
 
 * A minus sign other than `-` (`−`, `–`, `—`, `﹣`, `－`), a minus after the amount, or parentheses pasted into a field AutoNumeric formats no longer lose the sign: `"−45"`, `"45-"` and `"(45)"` paste as `-45`, in the locale's own minus sign.

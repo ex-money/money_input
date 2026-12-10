@@ -8,11 +8,12 @@ defmodule Money.Input.FormatterOptions do
   user types — which key types a decimal separator, whether the
   decimals are padded, what focus selects — but not what the field
   writes: the decimal and group separators, the digit grouping, the
-  minus sign, the number of decimals and the bounds always come
-  from the locale, the currency and the `:min` / `:max`
-  attributes, so the server reads the submitted amount back with
-  the same locale it wrote it in. Those settings are not formatter
-  options, and naming one is an unknown option.
+  minus sign and the number of decimals always come from the locale
+  and the currency, so the server reads the submitted amount back
+  with the same locale it wrote it in. AutoNumeric does not enforce
+  `:min` and `:max`, which `Money.Input.Validator` checks. Those
+  settings are not formatter options, and naming one is an unknown
+  option.
 
   ### Options
 
@@ -65,9 +66,8 @@ defmodule Money.Input.FormatterOptions do
     positive number or `:progressive`. The default is AutoNumeric's.
 
   * `:empty_input_behavior` — what an empty field shows: `:focus`,
-    `:press`, `:always`, `:zero`, `:min`, `:max` or `:null`.
-    AutoNumeric rejects `:zero` when `:min` is above zero or `:max`
-    below it. The default is AutoNumeric's.
+    `:press`, `:always`, `:zero` or `:null`. The default is
+    AutoNumeric's.
 
   * `:leading_zero` — `:allow`, `:deny` or `:keep`. The default is
     AutoNumeric's.
@@ -123,8 +123,6 @@ defmodule Money.Input.FormatterOptions do
     press: "press",
     always: "always",
     zero: "zero",
-    min: "min",
-    max: "max",
     null: "null"
   }
 
@@ -159,7 +157,7 @@ defmodule Money.Input.FormatterOptions do
     up_down_step: {"upDownStep", :step, "a positive number or :progressive"},
     empty_input_behavior:
       {"emptyInputBehavior", {:enum, @empty_input_behaviors},
-       ":focus, :press, :always, :zero, :min, :max or :null"},
+       ":focus, :press, :always, :zero or :null"},
     leading_zero: {"leadingZero", {:enum, @leading_zeros}, ":allow, :deny or :keep"},
     on_invalid_paste:
       {"onInvalidPaste", {:enum, @invalid_paste_behaviors},

@@ -110,6 +110,8 @@ defmodule Money.Input.FormatterOptionsTest do
         {:up_down_step, %{}},
         {:empty_input_behavior, nil},
         {:empty_input_behavior, 0},
+        {:empty_input_behavior, :min},
+        {:empty_input_behavior, :max},
         {:leading_zero, "allow"},
         {:on_invalid_paste, :explode}
       ]
