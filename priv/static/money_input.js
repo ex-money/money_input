@@ -102,6 +102,10 @@ const DIRECTION_MARKS = /[‎‏؜]/g;
 // dashes, and the small and fullwidth hyphen-minus of East Asian text.
 const MINUS_SIGNS = /[-\u2212\u2013\u2014\ufe63\uff0d]/g;
 
+// The most fraction digits a field is widened to for a paste. A
+// paste with more is left to the server as text.
+const MAX_PASTED_DECIMALS = 6144;
+
 function autoNumericMinus(minus) {
   const bare = (minus || "-").replace(DIRECTION_MARKS, "");
   return [...bare].length === 1 ? bare : "-";
@@ -292,10 +296,13 @@ function watchCurrencyChange(hook) {
     const newDigits = event.detail && event.detail.isoDigits;
     if (newCurrency) hook.el.dataset.currency = newCurrency;
     if (typeof newDigits === "number" && hook.an) {
+      // Never fewer than the amount the field holds, which
+      // AutoNumeric would round to them at once.
+      const digits = Math.max(newDigits, amountDecimals(hook.an.getNumericString()));
       hook.an.update({
-        decimalPlaces: newDigits,
-        decimalPlacesShownOnFocus: newDigits,
-        decimalPlacesShownOnBlur: newDigits,
+        decimalPlaces: digits,
+        decimalPlacesShownOnFocus: digits,
+        decimalPlacesShownOnBlur: digits,
       });
     }
   };
@@ -335,7 +342,14 @@ function syncInput(hook) {
     return;
   }
 
-  const options = buildAutoNumericOptions(hook.data, hook.kind, hook.input.dataset.amount);
+  // The decimals are never narrowed below those of the amount the
+  // field holds, since AutoNumeric rounds it to them at once: a
+  // pasted 1.239 in a USD field became 1.24 at the next patch while
+  // the user was still in the field.
+  const amount = hook.input.dataset.amount;
+  const held = hook.an.getNumericString();
+  const widest = amountDecimals(held) > amountDecimals(amount) ? held : amount;
+  const options = buildAutoNumericOptions(hook.data, hook.kind, widest);
   if (JSON.stringify(options) !== JSON.stringify(hook.options)) {
     hook.options = options;
     try {
@@ -352,7 +366,6 @@ function syncInput(hook) {
   // typing stays authoritative until they leave the field.
   if (document.activeElement === hook.input) return;
 
-  const amount = hook.input.dataset.amount;
   // No `data-amount` and a non-empty value means the server
   // predates `data-amount`; keep the previous behaviour.
   if (amount === undefined && hook.input.value !== "") return;
@@ -560,6 +573,12 @@ function watchAutoNumericPaste(hook) {
     const text = (event.clipboardData || window.clipboardData)?.getData("text");
     if (!text) return;
     const cleaned = pastedForAutoNumeric(hook, text);
+    if (!fitPastedDecimals(hook, cleaned)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      insertPaste(hook.input, forPlainInput(text));
+      return;
+    }
     if (cleaned === text) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -597,9 +616,69 @@ function pasteAutoNumericMissed(hook, event) {
       bubbles: true,
       cancelable: true,
     });
-    if (!hook.input.dispatchEvent(paste)) return;
+    if (!hook.input.dispatchEvent(paste) || !hook.an) return;
+  }
+  if (!fitPastedDecimals(hook, cleaned)) {
+    insertPaste(hook.input, forPlainInput(text));
+    return;
   }
   setPastedAmount(hook, cleaned);
+}
+
+// The field's text once `text` replaces its selection.
+function withPasteInPlace(input, text) {
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? start;
+  return input.value.slice(0, start) + text + input.value.slice(end);
+}
+
+// The digits after the one decimal separator in `text`; none when
+// it has no decimal separator, or more than one.
+function fractionDigits(text, decimal) {
+  const parts = text.split(decimal);
+  if (parts.length !== 2) return 0;
+  return (parts[1].match(/[0-9]/g) || []).length;
+}
+
+// AutoNumeric rounds a paste to the field's decimals: "1.239"
+// pasted into a USD field became 1.24 and "12.5" into a JPY field
+// 13, and so did digits pasted after those already in the field.
+// The field is widened to the paste, so the amount pasted is the
+// amount shown and submitted, and the server's validator reports an
+// amount with more digits than its currency. A paste wider than the
+// field can be widened to leaves the field a plain input, for the
+// server to read. Returns whether AutoNumeric still formats the
+// field.
+function fitPastedDecimals(hook, text) {
+  const settings = hook.an.getSettings();
+  const decimal = settings.decimalCharacter;
+  const needed = Math.max(
+    fractionDigits(text, decimal),
+    fractionDigits(withPasteInPlace(hook.input, text), decimal),
+  );
+  if (needed <= Number(settings.decimalPlaces)) return true;
+  if (needed <= MAX_PASTED_DECIMALS) {
+    const widened = {
+      decimalPlaces: needed,
+      decimalPlacesShownOnFocus: needed,
+      decimalPlacesShownOnBlur: needed,
+    };
+    try {
+      hook.an.update(widened);
+      hook.options = { ...hook.options, ...widened };
+      return true;
+    } catch (error) {
+      failInput(hook, error);
+      return false;
+    }
+  }
+  const value = hook.input.value;
+  removeAutoNumeric(hook.an, hook.anForm);
+  hook.input.value = value;
+  hook.an = null;
+  hook.failedKey = startKey(hook);
+  usePlainInput(hook);
+  return false;
 }
 
 // The amount the field would hold with the pasted text in place of
@@ -613,10 +692,7 @@ function pasteAutoNumericMissed(hook, event) {
 function setPastedAmount(hook, text) {
   const input = hook.input;
   const settings = hook.an.getSettings();
-  const start = input.selectionStart ?? input.value.length;
-  const end = input.selectionEnd ?? start;
-  const typed = input.value.slice(0, start) + text + input.value.slice(end);
-  const kept = Array.from(typed)
+  const kept = Array.from(withPasteInPlace(input, text))
     .filter(
       (character) =>
         (character >= "0" && character <= "9") ||
@@ -648,15 +724,23 @@ function paste_sanitize(event, data) {
   const text = (event.clipboardData || window.clipboardData).getData("text");
   if (!text) return;
   event.preventDefault();
-  const cleaned = text
+  insertPaste(event.target, forPlainInput(text));
+}
+
+function forPlainInput(text) {
+  return text
     .trim()
     .replace(/[\u2212\u2013\u2014]/g, "-")
     .replace(/^\(\s*(.*?)\s*\)$/, "-$1");
-  const input = event.target;
+}
+
+// Write pasted text in place of the selection, as the browser
+// would, with the `input` event `phx-change` listens for.
+function insertPaste(input, text) {
   const start = input.selectionStart || 0;
   const end = input.selectionEnd || 0;
-  input.value = input.value.slice(0, start) + cleaned + input.value.slice(end);
-  const cursor = start + cleaned.length;
+  input.value = input.value.slice(0, start) + text + input.value.slice(end);
+  const cursor = start + text.length;
   input.setSelectionRange(cursor, cursor);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
