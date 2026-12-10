@@ -25,7 +25,10 @@ defmodule Money.Input.FormatterOptions do
     or `false` for none. Dashes, parentheses and the `+` and `−`
     signs are not accepted, nor are letters, digits, spaces and
     invisible characters. The default is `","` where the decimal
-    separator is `"."`, and `"."` everywhere else.
+    separator is `"."`, and `"."` everywhere else, unless that
+    character is the locale's group separator: in `en` and `de`
+    there is none, so a typed `1,000` or `1.000` is a thousand. An
+    alternative equal to the group separator is ignored.
 
   * `:allow_decimal_padding` — `true` pads the decimals to the
     currency's digits (`1` is shown as `1.00`), `false` does not,

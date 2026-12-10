@@ -128,6 +128,14 @@ function amountDecimals(amount) {
   return fraction.replace(/0+$/, "").length;
 }
 
+// The other of "." and "," types the decimal separator, unless it is
+// the locale's group separator: in en and de it is, and a typed
+// `1,000` or `1.000` would be read as 1.
+function decimalAlternative(data) {
+  const alternative = data.decimal === "." ? "," : ".";
+  return alternative === data.group ? null : alternative;
+}
+
 // The currency's digits, or more when the server's amount has
 // more: AutoNumeric rounds to `decimalPlaces` when it is handed
 // the amount, and the rounded value would be saved. The server
@@ -142,7 +150,7 @@ function buildAutoNumericOptions(data, kind, amount) {
   const opts = {
     decimalCharacter: data.decimal,
     digitGroupSeparator: data.group,
-    decimalCharacterAlternative: data.decimal === "." ? "," : ".",
+    decimalCharacterAlternative: decimalAlternative(data),
     negativeSignCharacter: autoNumericMinus(data.minus),
     decimalPlaces: decimals,
     decimalPlacesShownOnFocus: decimals,
@@ -156,7 +164,12 @@ function buildAutoNumericOptions(data, kind, amount) {
     onInvalidPaste: "clamp",
     digitalGroupSpacing: autoNumericGroupSpacing(data.grouping),
   };
-  return { ...formatterDefaults(), ...opts, ...data.formatterOptions };
+  const options = { ...formatterDefaults(), ...opts, ...data.formatterOptions };
+  // A caller's alternative may not be the group separator either.
+  if (options.decimalCharacterAlternative === options.digitGroupSeparator) {
+    options.decimalCharacterAlternative = null;
+  }
+  return options;
 }
 
 // AutoNumeric's `update()` merges what it is given into the
@@ -478,6 +491,8 @@ function destroyInput(hook) {
   if (hook.an) removeAutoNumeric(hook.an, hook.anForm);
   if (hook.onAutoNumericPaste)
     hook.input.removeEventListener("paste", hook.onAutoNumericPaste, true);
+  if (hook.onUnhandledPaste)
+    hook.input.removeEventListener("beforeinput", hook.onUnhandledPaste, true);
   if (hook.onPaste) hook.input.removeEventListener("paste", hook.onPaste);
   if (hook.onReset) hook.form.removeEventListener("reset", hook.onReset);
   if (hook.onCurrencyChange)
@@ -522,6 +537,70 @@ function watchAutoNumericPaste(hook) {
     );
   };
   hook.input.addEventListener("paste", hook.onAutoNumericPaste, true);
+  hook.onUnhandledPaste = (event) => pasteAutoNumericMissed(hook, event);
+  hook.input.addEventListener("beforeinput", hook.onUnhandledPaste, true);
+}
+
+// Some browser extensions (StopTheMadness, for one) stop every
+// `paste` event before the page sees it. AutoNumeric then misses
+// the paste, the browser inserts the text itself, and AutoNumeric
+// puts its own amount back when the user leaves the field. The
+// browser's `beforeinput` for that insertion still arrives, and
+// only when the paste was not cancelled, which AutoNumeric always
+// does with a paste it reads. Cancel the insertion and hand the
+// text to AutoNumeric as a paste; when that paste is stopped too
+// (AutoNumeric did not cancel it), set the amount the text gives.
+function pasteAutoNumericMissed(hook, event) {
+  if (!hook.an || event.inputType !== "insertFromPaste") return;
+  const text = event.dataTransfer?.getData("text/plain") || event.data || "";
+  if (!text) return;
+  event.preventDefault();
+  const cleaned = forAutoNumeric(text, autoNumericMinus(hook.data.minus));
+  if (typeof DataTransfer === "function") {
+    const data = new DataTransfer();
+    data.setData("text/plain", cleaned);
+    const paste = new ClipboardEvent("paste", {
+      clipboardData: data,
+      bubbles: true,
+      cancelable: true,
+    });
+    if (!hook.input.dispatchEvent(paste)) return;
+  }
+  setPastedAmount(hook, cleaned);
+}
+
+// The amount the field would hold with the pasted text in place of
+// the selection. Like AutoNumeric's own paste, it keeps the digits,
+// the decimal and group separators and the minus sign, dropping a
+// currency symbol or code, and reads the rest in the field's
+// settings. Text that leaves no amount, or one outside the field's
+// bounds, leaves the field as it was, as AutoNumeric leaves a paste
+// it refuses. (`unformat` returns NaN for some text it cannot
+// read, and passes other text, such as "4-5", through unchanged.)
+function setPastedAmount(hook, text) {
+  const input = hook.input;
+  const settings = hook.an.getSettings();
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? start;
+  const typed = input.value.slice(0, start) + text + input.value.slice(end);
+  const kept = Array.from(typed)
+    .filter(
+      (character) =>
+        (character >= "0" && character <= "9") ||
+        character === settings.decimalCharacter ||
+        character === settings.digitGroupSeparator ||
+        character === settings.negativeSignCharacter,
+    )
+    .join("");
+  if (!/[0-9]/.test(kept)) return;
+  const amount = AutoNumericCtor.unformat(kept, settings);
+  if (typeof amount !== "string" || !/^-?\d+(\.\d+)?$/.test(amount)) return;
+  try {
+    hook.an.set(amount);
+  } catch (_error) {
+    return;
+  }
+  input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 // Clean a paste into the plain input (no AutoNumeric, a locale

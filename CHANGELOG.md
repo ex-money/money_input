@@ -8,11 +8,15 @@
 
 ### Fixed
 
+* The hook no longer reads a typed group separator as the decimal separator: in `en` a typed `1,000` was stored as 1, and in `de` a typed `1.000`.
+
 * A field AutoNumeric formats can now be removed, or switched to a locale with digits of its own, after LiveView has patched its form; before, AutoNumeric threw and stayed attached, and the next field added a second pair of form handlers.
 
 * A minus sign other than `-` (`−`, `–`, `—`) or parentheses pasted into a field AutoNumeric formats no longer lose the sign: `"−45"` and `"(45)"` paste as `-45`, in the locale's own minus sign.
 
 * A field that a patch moves from a locale with digits of its own to one AutoNumeric formats is formatted by AutoNumeric again, where it stayed a plain input. A field AutoNumeric refused is tried again when a patch changes its amount or options.
+
+* A paste into a field AutoNumeric formats is no longer lost when a browser extension such as StopTheMadness stops paste events; the field went back to its old amount when the user left it.
 
 ## [v0.3.4] — 2026-12-07
 
