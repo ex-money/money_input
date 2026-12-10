@@ -240,33 +240,19 @@ If you're porting from an Option B library, the thing to double-check is that yo
 
 ---
 
-## 8. Try the visualizer (optional)
+## 8. Try the playground (optional)
 
-Want to preview every component × locale × currency combination without setting up a project? The sibling [`money_input_playground`](https://github.com/ex-money/money_input_playground) package is a Plug.Router + Bandit wrapper around the visualizer. A [live instance](https://elixir-money-input.fly.dev) runs on Fly.io.
+Want to see the components in any locale and currency without setting up a project? The Money pages of the [Localize playground](https://playground.elixir-localize.com/inputs/money) show them live:
 
-To run it locally, clone the playground repository and start it, then visit `http://localhost:8080`:
+* **[Input](https://playground.elixir-localize.com/inputs/money)** — `<.money_input>` with a locale, a default currency, the embedded currency picker, preferred currencies and every `:formatter_options` entry, and what `Money.Input.Cast.cast/2` and `Money.Input.Validator.validate_money/2` make of the submission.
 
-```bash
-cd money_input_playground
-mix deps.get
-mix run --no-halt
-```
+* **[Parse](https://playground.elixir-localize.com/inputs/money/parse)** — the same text cast in a range of locales, where the separators mean different things.
 
-To mount it inside your own Phoenix dev router, add the playground as a dev-only dep and forward to its visualizer:
+* **[Format](https://playground.elixir-localize.com/inputs/money/format)** — one amount of a currency formatted in each locale.
 
-```elixir
-# mix.exs
-{:money_input_playground, github: "ex-money/money_input_playground", only: :dev}
+* **[Locale](https://playground.elixir-localize.com/inputs/money/locale)** — what `Money.Input.Currency.currency_for_locale/2` gives the hook in each locale: separators, number system, symbol, its position and the currency's digits.
 
-# router.ex
-if Mix.env() == :dev do
-  forward "/money-input", MoneyInputPlayground.Visualizer
-end
-
-# config/dev.exs — visualizer is gated to keep it out of prod by accident
-config :money_input_playground, visualizer: true
-config :localize, allow_runtime_locale_download: true
-```
+* **[Plain form](https://playground.elixir-localize.com/inputs/form)** — `<.money_input js={false}>` in an ordinary HTML form posted to a controller, as it works without the hook.
 
 ---
 
@@ -335,5 +321,3 @@ In locales with digits of their own (`fa`, `ar-SA`, `bn`, `mr` and others), the 
 **`Money.Ecto.Composite.Type` not found.** This type is in `ex_money_sql`, a separate package — add `{:ex_money_sql, "~> 2.2"}` to deps and run `mix deps.get`.
 
 **The server receives an unparsable amount in dev.** Make sure `config :localize, allow_runtime_locale_download: true` is set in `config/dev.exs` if the user is on a locale that wasn't pre-compiled into your build.
-
-**My visualizer shows `nil` for some locales.** Same fix — set `allow_runtime_locale_download` so CLDR data is fetched on demand.

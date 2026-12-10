@@ -200,7 +200,7 @@ When the field isn't typed as `Money.Ecto.Composite.Type` (which casts the map s
 
 * **[Changelog](https://hexdocs.pm/ex_money_input/changelog.html)** — what changed in each release.
 
-* **Playground** — [`money_input_playground`](https://github.com/ex-money/money_input_playground) is a Plug-based visualizer that demonstrates every component across CLDR locales and currencies. [A live instance](https://elixir-money-input.fly.dev) runs on Fly.io.
+* **[Playground](https://playground.elixir-localize.com/inputs/money)** — the Money pages of the Localize playground show `<.money_input>` in any locale and currency, with its formatter options, the parse, format and locale tables across locales, and the component in a plain HTML form.
 
 The full API reference is on [HexDocs](https://hexdocs.pm/ex_money_input).
 

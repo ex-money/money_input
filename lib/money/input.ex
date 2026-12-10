@@ -18,10 +18,11 @@ defmodule Money.Input do
     and `<.currency_picker>` plus an AutoNumeric-backed JS hook
     in `priv/static/money_input.js`.
 
-  For a Plug-based visualizer that demos every component across
-  CLDR locales and currencies, see the sibling
-  [`money_input_playground`](https://github.com/ex-money/money_input_playground)
-  package — useful during local development, deployable to Fly.io.
+  The Money pages of the
+  [Localize playground](https://playground.elixir-localize.com/inputs/money)
+  show the components live in any locale and currency, with the
+  formatter options, parse, format and locale tables, and a plain
+  HTML form.
 
   For plain *number* inputs (no currency), see the sibling
   [`localize_number_inputs`](https://hex.pm/packages/localize_number_inputs)

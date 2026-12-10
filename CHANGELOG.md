@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.4.1] — Unreleased
+
+### Changed
+
+* The README, the integration guide and the `Money.Input` moduledoc point at the Money pages of the [Localize playground](https://playground.elixir-localize.com/inputs/money), which replace `money_input_playground`.
+
 ## [v0.4.0] — 2026-12-10
 
 ### Added
